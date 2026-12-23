@@ -1,4 +1,4 @@
-import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { Plus, RefreshCw, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NumberField } from "@/components/NumberField";
@@ -10,10 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ConnectDialog } from "@/features/ConnectDialog";
+import { BuildChoice, CHOICE, StageChoice } from "@/features/FilterChoices";
 import { FilterPreview } from "@/features/FilterPreview";
 import type { GameFilter } from "@/hooks/useGameFilter";
 import { isDesktop } from "@/lib/backend";
-import { type Build, BUILDS, fromOwn } from "@/lib/builds";
+import type { Build } from "@/lib/builds";
 import {
   currentStage,
   describeRule,
@@ -23,15 +24,11 @@ import {
   RESOURCES,
   type Rule,
   type RuleAction,
-  STAGES,
   STRICTNESS,
   type Strictness,
   type Visibility,
 } from "@/lib/filter/recipe";
 import { filterNames } from "@/lib/gameData";
-
-/** The chosen option in a row of three. */
-const CHOICE = "data-[state=on]:bg-selected data-[state=on]:text-selected-foreground";
 
 interface Props {
   recipe: Recipe;
@@ -43,8 +40,6 @@ interface Props {
 
 export function FilterPage({ recipe, builds, gameFilter, hasPrices, onChange }: Props) {
   const strictness = STRICTNESS.find(({ id }) => id === recipe.strictness)!;
-  const toggleBuild = (id: string) =>
-    onChange({ builds: recipe.builds.includes(id) ? recipe.builds.filter((other) => other !== id) : [...recipe.builds, id] });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -53,33 +48,11 @@ export function FilterPage({ recipe, builds, gameFilter, hasPrices, onChange }: 
           {/* "relative" keeps the select's hidden form control inside the scrolling area. */}
           <div className="relative space-y-8 p-6">
             <Section title="Where you are" hint={currentStage(recipe)?.hint ?? "You set your own limits below. Pick a stage to replace them."}>
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                spacing={0}
-                aria-label="Where you are"
-                value={currentStage(recipe)?.id ?? ""}
-                onValueChange={(id) => {
-                  const stage = STAGES.find((other) => other.id === id);
-                  if (stage) onChange({ strictness: stage.strictness, highlightAt: stage.highlightAt, minItemLevel: stage.minItemLevel });
-                }}
-              >
-                {STAGES.map(({ id, label }) => <ToggleGroupItem key={id} value={id} className={CHOICE}>{label}</ToggleGroupItem>)}
-              </ToggleGroup>
+              <StageChoice recipe={recipe} onChange={onChange} />
             </Section>
 
             <Section title="Builds" hint="Gear for these builds stands out in teal. They also decide what the Items screen keeps.">
-              <div className="flex flex-wrap gap-2">
-                {[...recipe.ownBuilds.map(fromOwn), ...BUILDS].map((build) => {
-                  const on = recipe.builds.includes(build.id);
-                  return (
-                    <Button key={build.id} size="sm" variant="outline" className="aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-selected-foreground dark:aria-pressed:border-primary dark:aria-pressed:bg-selected" aria-pressed={on} onClick={() => toggleBuild(build.id)}>
-                      {on && <Check />}
-                      {build.ascendancy ? <>{build.ascendancy} <span className="font-normal opacity-85">{build.name}</span></> : build.name}
-                    </Button>
-                  );
-                })}
-              </div>
+              <BuildChoice recipe={recipe} onChange={onChange} />
             </Section>
 
             <Section

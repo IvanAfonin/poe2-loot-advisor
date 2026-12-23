@@ -1,6 +1,7 @@
 mod clipboard;
 mod error;
 mod filter;
+mod items;
 pub mod mcp;
 mod overlay;
 mod paths;
@@ -26,8 +27,10 @@ pub fn run() {
         .manage(clipboard::Watching(AtomicBool::new(false)))
         .manage(recipe::LastKnown::default())
         .manage(overlay::Shown::default())
+        .manage(items::Taking::default())
         .setup(|app| {
             overlay::create(app.handle())?;
+            items::watch(app.handle().clone());
             recipe::watch(app.handle().clone());
             #[cfg(windows)]
             clipboard::spawn(app.handle().clone());
@@ -41,6 +44,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             clipboard::set_watching,
+            items::publish_items,
+            items::take_item_changes,
             overlay::show_overlay,
             filter::save_filter,
             prices::fetch_leagues,

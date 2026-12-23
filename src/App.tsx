@@ -12,9 +12,11 @@ import { FilterPage } from "@/features/FilterPage";
 import { ItemsPage } from "@/features/ItemsPage";
 import { LivePage } from "@/features/LivePage";
 import { SellPage } from "@/features/SellPage";
+import { SetupPage } from "@/features/SetupPage";
 import { SettingsPage } from "@/features/SettingsPage";
 import { useGameFilter } from "@/hooks/useGameFilter";
 import { usePrices } from "@/hooks/usePrices";
+import { useSharedItems } from "@/hooks/useSharedItems";
 import { useRecipe } from "@/hooks/useRecipe";
 import { useStored } from "@/hooks/useStored";
 import { canWatch, isDesktop, onItemCopied, setWatching, showOverlay } from "@/lib/backend";
@@ -91,6 +93,30 @@ export default function App() {
     setSaved((old) => old.map((item) => (!item.first && values.has(item.id) ? { ...item, first: { exalted: values.get(item.id)!, rate } } : item)));
   }, [unpriced, entries, rate, setSaved]);
 
+  useSharedItems(entries, book, setSaved);
+
+  // Above the save bar, so a message never covers its buttons.
+  const toaster = <Toaster position="bottom-center" offset={76} />;
+  if (!settings.setupDone) {
+    return (
+      <>
+        <SetupPage
+          recipe={recipe}
+          onRecipe={changeRecipe}
+          settings={settings}
+          onSettings={change}
+          gameFilter={gameFilter}
+          last={entries[0]}
+          onDone={() => {
+            change({ setupDone: true });
+            setScreen("live");
+          }}
+        />
+        {toaster}
+      </>
+    );
+  }
+
   const leagueNames = [...new Set([settings.league, ...leagues.map((league) => league.id)])];
 
   return (
@@ -161,8 +187,7 @@ export default function App() {
           </TabsContent>
         </main>
       </div>
-      {/* Above the save bar, so a message never covers its buttons. */}
-      <Toaster position="bottom-center" offset={76} />
+      {toaster}
     </Tabs>
   );
 }

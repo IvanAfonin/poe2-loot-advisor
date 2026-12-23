@@ -1,6 +1,6 @@
 # PoE2 Loot Advisor
 
-A desktop app for Path of Exile 2. Hover over an item, press Ctrl+C, and it tells you whether to trade it, keep it for a popular build, or skip it. It also builds a loot filter from the builds and resources you pick, and AI apps such as Claude can edit that filter for you.
+A desktop app for Path of Exile 2. Hover over an item, press Ctrl+C, and it tells you whether to trade it, keep it for a popular build, or skip it. It also builds a loot filter from the builds and resources you pick, and AI apps such as Claude can edit that filter and manage your sell list for you.
 
 ## Run it
 
@@ -20,6 +20,10 @@ The Build workflow on GitHub also makes a Windows installer for every push to `m
 | `cargo test --lib` (in `src-tauri`) | Tests for the desktop side |
 | `bun run lint` | Lints the TypeScript |
 | `bun run data` | Updates item data and NeverSink's filter. Run it after a game patch. |
+
+## First start
+
+A short guide helps you pick builds and a stage, save the filter, and test one copied item. You can skip it, and open it again from Settings.
 
 ## How it decides
 
@@ -43,9 +47,9 @@ Pick a stage (levelling, early maps or endgame) and your builds, choose Show, Va
 
 With "Save every change" on, the app rewrites the filter file as you edit. The game doesn't notice that by itself, so reload the filter in the game's options. The app reminds you when that's needed.
 
-### Let an AI app edit it
+### Connect an AI app
 
-"Connect an AI app" on the filter screen shows the setup for Claude Code, Claude Desktop and other apps that support [MCP](https://modelcontextprotocol.io). The AI app starts this program with `--mcp` and talks to it directly, so no network port is open. It can change the filter, its rules and your own builds, and look up item names and prices. Changes show in the app right away with an Undo button. Invalid names are refused, because the game rejects a filter that has them.
+"Connect an AI app" on the filter screen and in the setup guide shows the setup for Claude Code, Claude Desktop and other apps that support [MCP](https://modelcontextprotocol.io). The AI app starts this program with `--mcp` and talks to it directly, so no network port is open. It can change the filter, its rules and your own builds, and look up item names and prices. It can also read the items you copied with their advice, set asking prices, mark items as sold and change the sell list. It can't control the game or see items you haven't copied. Changes show in the app right away with an Undo button. Invalid names are refused, because the game rejects a filter that has them.
 
 ## Limits
 

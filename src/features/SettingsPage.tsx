@@ -52,6 +52,7 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
           Try it
         </Button>
       </div>
+      <Button variant="outline" onClick={() => onChange({ setupDone: false })}>Open the setup guide</Button>
       <p className="text-sm text-muted-foreground">
         Prices come from poe.ninja and refresh at most once an hour. This product isn’t affiliated with or endorsed by
         Grinding Gear Games in any way.

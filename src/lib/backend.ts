@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Advice } from "@/features/Overlay";
 import type { Recipe } from "@/lib/filter/recipe";
+import type { ItemChange } from "@/lib/share";
 import type { League, Prices } from "@/lib/prices";
 
 /** False when the UI runs in a plain browser with `bun run dev`. Only pasting works there. */
@@ -33,6 +34,10 @@ export const saveRecipe = (recipe: Recipe) => call<void>("save_recipe", { recipe
 /** Shows advice next to the mouse pointer for a few seconds, on top of the game. */
 export const showOverlay = (advice: Advice) => call<void>("show_overlay", { advice });
 export const onAdvice = (handler: (advice: Advice) => void) => on("advice", handler);
+/** Shares the copied items with a connected AI app. */
+export const publishItems = (items: unknown) => call<void>("publish_items", { items });
+export const takeItemChanges = () => call<ItemChange[]>("take_item_changes");
+export const onItemChanges = (handler: () => void) => on("item-changes", handler);
 export const mcpProgram = () => call<string>("mcp_program");
 
 function on<T>(event: string, handler: (payload: T) => void): () => void {

@@ -10,6 +10,8 @@ export const BLOCKS = [
 export type BlockId = (typeof BLOCKS)[number]["id"];
 
 export interface Settings {
+  /** False until the setup guide was finished or skipped. */
+  setupDone: boolean;
   league: string;
   watching: boolean;
   /** Show the advice on top of the game after Ctrl+C. */
@@ -25,6 +27,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  setupDone: false,
   league: "Conquerors of Wraeclast",
   watching: true,
   overlay: true,
