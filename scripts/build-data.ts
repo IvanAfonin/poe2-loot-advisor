@@ -1,0 +1,72 @@
+/**
+ * Regenerates src/data/*.json and src/assets/filters/* from two MIT-licensed projects:
+ *   - Exiled Exchange 2 (item bases and uniques)
+ *   - NeverSink's PoE2 filter (economy tiers and the base filters)
+ *
+ * Usage: bun run data
+ */
+import { mkdir, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { $ } from "bun";
+import { collectBaseTypes, extractTiers } from "../src/lib/filter/neversink";
+
+const root = path.resolve(import.meta.dir, "..");
+const work = path.join(tmpdir(), `poe2-data-${Date.now()}`);
+await mkdir(work, { recursive: true });
+
+await $`git clone -q --depth 1 https://github.com/Kvan7/Exiled-Exchange-2 ${work}/ee2`;
+await $`git clone -q --depth 1 https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2 ${work}/ns`;
+
+interface RawItem {
+  name?: string;
+  namespace: string;
+  unique?: { base: string };
+  craftable?: { category: string };
+  armour?: { ar?: unknown; ev?: unknown; es?: unknown };
+}
+
+const lines = (await Bun.file(`${work}/ee2/renderer/public/data/en/items.ndjson`).text())
+  .split("\n")
+  .filter(Boolean)
+  .map((line) => JSON.parse(line) as RawItem);
+
+const bases: Record<string, { c: string; d?: string }> = {};
+const uniques: Record<string, string[]> = {};
+for (const item of lines) {
+  if (!item.name) continue;
+  if (item.namespace === "UNIQUE" && item.unique) {
+    const list = (uniques[item.name] ??= []);
+    if (!list.includes(item.unique.base)) list.push(item.unique.base);
+  } else if (item.namespace === "ITEM") {
+    const defences = (["ar", "ev", "es"] as const).filter((key) => item.armour?.[key]).join("+");
+    bases[item.name] = { c: item.craftable?.category ?? "Other", ...(defences && { d: defences }) };
+  }
+}
+
+const filterDir = path.join(root, "src/assets/filters");
+await mkdir(filterDir, { recursive: true });
+for (const old of await readdir(filterDir)) await rm(path.join(filterDir, old));
+
+const names = (await readdir(`${work}/ns`)).filter((name) => name.endsWith(".filter")).sort();
+const filterTypes = new Set<string>();
+let softest = "";
+for (const name of names) {
+  const text = await Bun.file(`${work}/ns/${name}`).text();
+  if (name.includes("0-SOFT")) softest = text;
+  for (const type of collectBaseTypes(text)) filterTypes.add(type);
+  const slug = name.match(/- \d-(.+)\.filter$/)![1].toLowerCase();
+  await Bun.write(path.join(filterDir, `${slug}.filter`), text);
+}
+
+const version = softest.match(/# VERSION:\s+(\S+)/)?.[1] ?? "unknown";
+await Bun.write(path.join(root, "src/data/bases.json"), JSON.stringify(bases));
+await Bun.write(path.join(root, "src/data/uniques.json"), JSON.stringify(uniques));
+await Bun.write(
+  path.join(root, "src/data/tiers.json"),
+  JSON.stringify({ version, ...extractTiers(softest), filterTypes: [...filterTypes].sort() }),
+);
+await rm(work, { recursive: true });
+console.log(
+  `NeverSink ${version}: ${Object.keys(bases).length} bases, ${Object.keys(uniques).length} uniques, ${filterTypes.size} filter base types`,
+);
