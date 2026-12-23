@@ -13,8 +13,9 @@ import { ConnectDialog } from "@/features/ConnectDialog";
 import { FilterPreview } from "@/features/FilterPreview";
 import type { GameFilter } from "@/hooks/useGameFilter";
 import { isDesktop } from "@/lib/backend";
-import { type Build, BUILDS } from "@/lib/builds";
+import { type Build, BUILDS, fromOwn } from "@/lib/builds";
 import {
+  currentStage,
   describeRule,
   itemRule,
   nextRuleId,
@@ -22,6 +23,7 @@ import {
   RESOURCES,
   type Rule,
   type RuleAction,
+  STAGES,
   STRICTNESS,
   type Strictness,
   type Visibility,
@@ -29,7 +31,7 @@ import {
 import { filterNames } from "@/lib/gameData";
 
 /** The chosen option in a row of three. */
-const CHOICE = "text-muted-foreground data-[state=on]:bg-accent data-[state=on]:text-primary";
+const CHOICE = "data-[state=on]:bg-selected data-[state=on]:text-selected-foreground";
 
 interface Props {
   recipe: Recipe;
@@ -50,14 +52,30 @@ export function FilterPage({ recipe, builds, gameFilter, hasPrices, onChange }: 
         <ScrollArea className="min-h-0">
           {/* "relative" keeps the select's hidden form control inside the scrolling area. */}
           <div className="relative space-y-8 p-6">
+            <Section title="Where you are" hint={currentStage(recipe)?.hint ?? "You set your own limits below. Pick a stage to replace them."}>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                spacing={0}
+                aria-label="Where you are"
+                value={currentStage(recipe)?.id ?? ""}
+                onValueChange={(id) => {
+                  const stage = STAGES.find((other) => other.id === id);
+                  if (stage) onChange({ strictness: stage.strictness, highlightAt: stage.highlightAt, minItemLevel: stage.minItemLevel });
+                }}
+              >
+                {STAGES.map(({ id, label }) => <ToggleGroupItem key={id} value={id} className={CHOICE}>{label}</ToggleGroupItem>)}
+              </ToggleGroup>
+            </Section>
+
             <Section title="Builds" hint="Gear for these builds stands out in teal. They also decide what the Items screen keeps.">
               <div className="flex flex-wrap gap-2">
-                {BUILDS.map((build) => {
+                {[...recipe.ownBuilds.map(fromOwn), ...BUILDS].map((build) => {
                   const on = recipe.builds.includes(build.id);
                   return (
-                    <Button key={build.id} size="sm" variant={on ? "secondary" : "outline"} aria-pressed={on} onClick={() => toggleBuild(build.id)}>
-                      {on && <Check className="text-keep" />}
-                      {build.ascendancy} <span className="font-normal text-muted-foreground">{build.name}</span>
+                    <Button key={build.id} size="sm" variant="outline" className="aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-selected-foreground dark:aria-pressed:border-primary dark:aria-pressed:bg-selected" aria-pressed={on} onClick={() => toggleBuild(build.id)}>
+                      {on && <Check />}
+                      {build.ascendancy ? <>{build.ascendancy} <span className="font-normal opacity-85">{build.name}</span></> : build.name}
                     </Button>
                   );
                 })}

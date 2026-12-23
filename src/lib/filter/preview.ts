@@ -20,6 +20,9 @@ const CLASS_OF: Record<string, string> = {
 const SAMPLE_WEAPONS: Record<string, string> = {
   "Two Hand Swords": "Regalia Longsword", Bows: "Rider Bow", Quivers: "Primed Quiver", Traps: "Amphora Trap", Daggers: "Obsidian Dagger",
   Sceptres: "Shrine Sceptre", Wands: "Withered Wand", "One Hand Maces": "Torment Club", "Two Hand Maces": "Temple Maul",
+  Crossbows: "Bombard Crossbow", "One Hand Swords": "Gothic Sword", Quarterstaves: "Sinister Quarterstaff", Spears: "Hunting Spear",
+  Staves: "Chiming Staff", Talismans: "Changeling Talisman", Bucklers: "Ornate Buckler", "Crest Shields": "Deified Crest Shield",
+  Foci: "Crystal Focus", Targes: "Mammoth Targe", "Tower Shields": "Vaal Tower Shield",
 };
 const MAPPING = { AreaLevel: 80, ItemLevel: 80, Height: 1, Width: 1, Identified: false };
 
@@ -91,7 +94,7 @@ function ruleDrops(rule: Rule): PreviewDrop[] {
 }
 
 /** Drops for the preview: the player's own rules first, then gear for their builds, then common drops. */
-export function previewDrops(builds: Build[], rules: Rule[]): PreviewDrop[] {
+export function previewDrops(builds: Build[], rules: Rule[], level = 80): PreviewDrop[] {
   const weapons = [...new Set(builds.flatMap((build) => [...build.weapons, ...build.offhands]))].flatMap((itemClass) =>
     SAMPLE_WEAPONS[itemClass] ? [gear(SAMPLE_WEAPONS[itemClass], itemClass, "Rare")] : [],
   );
@@ -99,5 +102,9 @@ export function previewDrops(builds: Build[], rules: Rule[]): PreviewDrop[] {
   return [...rules.flatMap(ruleDrops), ...COMMON, ...weapons].filter(({ label, drop }) => {
     const key = `${drop.rarity} ${label}`;
     return !seen.has(key) && seen.add(key);
+  }).map(({ label, drop }) => {
+    // A rule with a higher item level limit keeps its own level, so that its drop still matches.
+    const itemLevel = Number(drop.properties?.ItemLevel ?? 80);
+    return { label, drop: { ...drop, properties: { ...drop.properties, AreaLevel: level, ItemLevel: itemLevel > 80 ? itemLevel : level } } };
   });
 }

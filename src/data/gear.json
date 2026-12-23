@@ -1,0 +1,26 @@
+{
+  "weapons": [
+    "Bows",
+    "Crossbows",
+    "Daggers",
+    "One Hand Maces",
+    "One Hand Swords",
+    "Quarterstaves",
+    "Sceptres",
+    "Spears",
+    "Staves",
+    "Talismans",
+    "Traps",
+    "Two Hand Maces",
+    "Two Hand Swords",
+    "Wands"
+  ],
+  "offhands": [
+    "Bucklers",
+    "Crest Shields",
+    "Foci",
+    "Quivers",
+    "Targes",
+    "Tower Shields"
+  ]
+}

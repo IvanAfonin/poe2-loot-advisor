@@ -42,7 +42,4 @@ export function openLink(url: string): void {
   else window.open(url, "_blank", "noopener");
 }
 
-export const tradeUrl = (league: string) =>
-  `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}`;
-
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));

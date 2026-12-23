@@ -1,6 +1,6 @@
 /**
  * Regenerates src/data/*.json and src/assets/filters/* from two MIT-licensed projects:
- *   - Exiled Exchange 2 (item bases and uniques)
+ *   - Exiled Exchange 2 (item bases, uniques and trade site stat ids)
  *   - NeverSink's PoE2 filter (economy tiers and the base filters)
  *
  * Usage: bun run data
@@ -50,6 +50,31 @@ for (const item of lines) {
     };
   }
 }
+
+interface RawStat {
+  ref: string;
+  id?: string;
+  matchers: { string: string; negate?: boolean; value?: number }[];
+  trade: { ids: { explicit?: string[] } | null };
+}
+/**
+ * Trade site ids by modifier text. Weapons and armour have "local" versions of some modifiers
+ * with the same text, so those entries are `[local, global]`.
+ */
+const tradeStats: Record<string, string | [local: string, global: string]> = {};
+for (const line of (await Bun.file(`${work}/ee2/renderer/public/data/en/stats.ndjson`).text()).split("\n").filter(Boolean)) {
+  const entry = JSON.parse(line) as RawStat & { resolve?: { strat: string }; stats?: RawStat[] };
+  const stats = (entry.stats ?? [entry]).filter((stat) => stat.trade.ids?.explicit);
+  // These need the item's name or type to tell apart, and none of them set prices.
+  if (stats.length === 0 || entry.resolve?.strat === "filter" || entry.resolve?.strat === "with-ref") continue;
+  const id = (stat: RawStat) => stat.trade.ids!.explicit![0].replace("explicit.", "");
+  const local = stats.find((stat) => stat.id?.startsWith("local_"));
+  const global = stats.filter((stat) => !stat.id?.startsWith("local_")).at(-1) ?? stats[0];
+  for (const { string, negate, value } of global.matchers) {
+    if (!negate && value === undefined) tradeStats[string] = local && local !== global ? [id(local), id(global)] : id(global);
+  }
+}
+await Bun.write(path.join(root, "src/data/trade-stats.json"), JSON.stringify(tradeStats));
 
 const filterDir = path.join(root, "src/assets/filters");
 await mkdir(filterDir, { recursive: true });

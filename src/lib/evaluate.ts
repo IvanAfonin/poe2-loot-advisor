@@ -1,4 +1,4 @@
-import type { Build } from "@/lib/builds";
+import { type Build, buildTitle } from "@/lib/builds";
 import { baseInfo, economyTier, isUnique, uniqueBaseTier, uniquesOnBase } from "@/lib/gameData";
 import { readStats, STATS, type StatRoll } from "@/lib/item/stats";
 import type { Item } from "@/lib/item/types";
@@ -107,7 +107,7 @@ function matchBuild(build: Build, item: Item, stats: StatRoll[]): BuildMatch | n
 }
 
 const names = (matches: BuildMatch[]) => {
-  const list = matches.map(({ build }) => `${build.ascendancy} ${build.name}`);
+  const list = matches.map(({ build }) => buildTitle(build));
   return list.length > 2 ? `${list.slice(0, 2).join(", ")} and ${list.length - 2} more` : list.join(" and ");
 };
 

@@ -21,6 +21,7 @@ for (const [name, list] of uniqueMap) {
 }
 
 export const baseInfo = (name: string) => baseMap.get(name);
+export const uniqueNames = () => [...uniqueMap.keys()];
 export const isUnique = (name: string) => uniqueMap.has(name);
 export const uniquesOnBase = (base: string) => uniquesByBase.get(base) ?? [];
 export const uniqueBases = (name: string) => uniqueMap.get(name) ?? [];

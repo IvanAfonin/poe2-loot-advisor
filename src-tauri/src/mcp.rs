@@ -19,12 +19,14 @@ use serde_json::{Value, json};
 use crate::{
     error::{Error, Result as AppResult},
     prices,
-    recipe::{self, CATALOG, Recipe, Rule, Strictness, Visibility},
+    recipe::{self, CATALOG, OwnBuild, Recipe, Rule, Strictness, Visibility},
 };
 
 const INSTRUCTIONS: &str = "Edits the player's Path of Exile 2 loot filter. Call get_filter first \
 to see the current filter and the ids you can use. Prefer builds, resources and highlightAt, and \
-add rules only for what those can't express. Find exact item names and prices with search_items. \
+add rules only for what those can't express. When the player names a build or shares a guide \
+that isn't in the list, add it with save_build. For a stage such as levelling, use the values in \
+options.stages. Find exact item names and prices with search_items. \
 Our rules run before NeverSink's filter, which handles everything else. Changes show in the app \
 right away. In the game, the player has to reload the filter in the options.";
 
@@ -45,8 +47,8 @@ struct Changes {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
-struct RuleId {
-    /// The rule's id, such as "rule-3".
+struct Id {
+    /// The id, as get_filter shows it.
     id: String,
 }
 
@@ -102,6 +104,9 @@ impl FilterServer {
                     "builds": CATALOG.builds,
                     "resources": CATALOG.resources,
                     "classes": CATALOG.classes,
+                    "stages": CATALOG.stages,
+                    "stats": CATALOG.stats,
+                    "gear": CATALOG.gear.weapons.iter().chain(&CATALOG.gear.offhands).collect::<Vec<_>>(),
                 },
             })
         }))
@@ -147,7 +152,7 @@ impl FilterServer {
         description = "Remove one rule by its id. Returns the new filter.",
         annotations(destructive_hint = true, idempotent_hint = true)
     )]
-    fn remove_rule(&self, Parameters(RuleId { id }): Parameters<RuleId>) -> CallToolResult {
+    fn remove_rule(&self, Parameters(Id { id }): Parameters<Id>) -> CallToolResult {
         answer(self.edit(|recipe| {
             let before = recipe.rules.len();
             recipe.rules.retain(|rule| rule.id != id);
@@ -156,6 +161,22 @@ impl FilterServer {
             }
             Ok(())
         }))
+    }
+
+    #[tool(
+        description = "Add a build that isn't in the list and turn it on, or change one that was added before. The app then keeps and highlights gear for it. Returns the new filter.",
+        annotations(destructive_hint = false)
+    )]
+    fn save_build(&self, Parameters(build): Parameters<OwnBuild>) -> CallToolResult {
+        answer(self.edit(|recipe| recipe.put_build(build)))
+    }
+
+    #[tool(
+        description = "Remove one build that was added before, by its id. Returns the new filter.",
+        annotations(destructive_hint = true, idempotent_hint = true)
+    )]
+    fn remove_build(&self, Parameters(Id { id }): Parameters<Id>) -> CallToolResult {
+        answer(self.edit(|recipe| recipe.remove_build(&id)))
     }
 
     #[tool(

@@ -8,10 +8,11 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { RARITY_TEXT, VERDICT_ORDER, VERDICTS } from "@/features/verdicts";
-import { canWatch, openLink, tradeUrl } from "@/lib/backend";
+import { canWatch, openLink } from "@/lib/backend";
 import type { Evaluation, Verdict } from "@/lib/evaluate";
 import type { Item } from "@/lib/item/types";
 import { formatExalted } from "@/lib/prices";
+import { tradeSearch } from "@/lib/trade";
 import { cn } from "@/lib/utils";
 
 export interface Entry {
@@ -135,7 +136,7 @@ function ItemRow({ entry, selected, rate, onSelect }: { entry: Entry; selected: 
         type="button"
         aria-current={selected}
         onClick={onSelect}
-        className={cn("grid w-full grid-cols-[1fr_auto] gap-x-3 px-3 py-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", selected && "bg-accent")}
+        className={cn("grid w-full grid-cols-[1fr_auto] gap-x-3 px-3 py-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", selected && "bg-accent inset-shadow-[3px_0_0_var(--primary)]")}
       >
         <span className={cn("truncate font-medium", RARITY_TEXT[item.rarity])}>
           {item.name}
@@ -165,6 +166,7 @@ function ItemDetail({ entry, league, rate, onRemove }: { entry: Entry; league: s
     item.mirrored && "Mirrored",
   ].filter(Boolean);
   const value = formatValue(result.value, rate);
+  const search = tradeSearch(item, league, result.stats);
   const rolls = new Map(result.stats.map((roll) => [roll.text, roll]));
 
   return (
@@ -203,9 +205,14 @@ function ItemDetail({ entry, league, rate, onRemove }: { entry: Entry; league: s
               The score is this app’s estimate, not a price. Rare items have no public price list.
             </p>
           )}
-          <Button size="sm" variant="secondary" onClick={() => openLink(tradeUrl(league))}>
-            Open trade site <ExternalLink />
-          </Button>
+          <div className="space-y-1.5">
+            <Button size="sm" variant="secondary" onClick={() => openLink(search.url)}>
+              {search.looksFor.length > 0 ? "Find similar on the trade site" : "Find it on the trade site"} <ExternalLink />
+            </Button>
+            {search.looksFor.length > 0 && (
+              <p className="text-sm text-muted-foreground">Looks for {item.itemClass.toLowerCase()} with {search.looksFor.join(", ")}, or a little less.</p>
+            )}
+          </div>
         </div>
 
         {result.builds.length > 0 && (

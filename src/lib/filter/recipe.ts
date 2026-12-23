@@ -1,4 +1,6 @@
 import resources from "@/data/resources.json";
+import stages from "@/data/stages.json";
+import type { OwnBuild } from "@/lib/builds";
 
 /**
  * The loot filter as a short list of choices. The app and the MCP server both edit it, and it is
@@ -7,7 +9,9 @@ import resources from "@/data/resources.json";
 export interface Recipe {
   name: string;
   strictness: Strictness;
+  /** Ids of the built-in and own builds that are on. */
   builds: string[];
+  ownBuilds: OwnBuild[];
   /** Highlight items worth at least this many Exalted Orbs. */
   highlightAt: number;
   /** Lowest item level of rare gear to highlight for builds. */
@@ -49,6 +53,23 @@ export const STRICTNESS = [
   { id: "uber-plus-strict", label: "Uber plus strict", hint: "Only very valuable drops." },
 ] as const;
 export type Strictness = (typeof STRICTNESS)[number]["id"];
+
+/** Settings for a part of the game, applied together with one click. */
+export interface Stage {
+  id: string;
+  label: string;
+  hint: string;
+  strictness: Strictness;
+  highlightAt: number;
+  minItemLevel: number;
+  /** Area level of the drops in the preview. */
+  areaLevel: number;
+}
+export const STAGES = stages as Stage[];
+
+/** The stage whose settings the filter has now, if any. */
+export const currentStage = (recipe: Recipe) =>
+  STAGES.find((stage) => stage.strictness === recipe.strictness && stage.highlightAt === recipe.highlightAt && stage.minItemLevel === recipe.minItemLevel);
 
 export interface Resource {
   id: string;

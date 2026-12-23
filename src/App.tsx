@@ -16,7 +16,7 @@ import { usePrices } from "@/hooks/usePrices";
 import { useRecipe } from "@/hooks/useRecipe";
 import { useStored } from "@/hooks/useStored";
 import { canWatch, isDesktop, onItemCopied, setWatching } from "@/lib/backend";
-import { BUILDS } from "@/lib/builds";
+import { BUILDS, fromOwn } from "@/lib/builds";
 import { evaluate } from "@/lib/evaluate";
 import { parseItem, splitItems } from "@/lib/item/parse";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings";
@@ -61,7 +61,7 @@ export default function App() {
   useEffect(() => onItemCopied(add), [add]);
   useEffect(() => setWatching(settings.watching), [settings.watching]);
 
-  const builds = useMemo(() => BUILDS.filter((build) => recipe.builds.includes(build.id)), [recipe.builds]);
+  const builds = useMemo(() => [...recipe.ownBuilds.map(fromOwn), ...BUILDS].filter((build) => recipe.builds.includes(build.id)), [recipe.builds, recipe.ownBuilds]);
   const gameFilter = useGameFilter({ recipe, builds, prices: book, ready: loaded && !loading });
   const rate = book?.source.exaltedPerDivine;
   const entries = useMemo<Entry[]>(() => {
@@ -111,7 +111,7 @@ export default function App() {
             />
           </TabsContent>
           <TabsContent value="builds" className="h-full">
-            <BuildsPage selected={recipe.builds} onChange={(ids) => changeRecipe({ builds: ids })} />
+            <BuildsPage recipe={recipe} onChange={changeRecipe} />
           </TabsContent>
           <TabsContent value="filter" className="h-full">
             <FilterPage recipe={recipe} builds={builds} gameFilter={gameFilter} hasPrices={book !== null} onChange={changeRecipe} />
@@ -135,7 +135,7 @@ function Navigation() {
         <TabsPrimitive.Trigger
           key={id}
           value={id}
-          className="flex flex-col items-center gap-1 rounded-md px-1 py-2.5 text-xs text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:text-primary"
+          className="flex flex-col items-center gap-1 rounded-md px-1 py-2.5 text-xs text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-selected data-[state=active]:text-selected-foreground"
         >
           <Icon className="size-5" aria-hidden />
           {label}

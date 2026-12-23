@@ -23,7 +23,7 @@ const prices = new PriceBook({
   ],
 });
 const recipe: Recipe = {
-  name: "Test", strictness: "semi-strict", builds: [], highlightAt: 10, minItemLevel: 75, resources: {}, rules: [], autoSave: false,
+  name: "Test", strictness: "semi-strict", builds: [], ownBuilds: [], highlightAt: 10, minItemLevel: 75, resources: {}, rules: [], autoSave: false,
 };
 const rulesFor = (change: Partial<Recipe> = {}, builds = BUILDS, book: PriceBook | null = prices) => generateRules({ ...recipe, ...change }, builds, book);
 const drop = (baseType: string, itemClass = "Stackable Currency", more: Partial<Drop> = {}): Drop => ({

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "levelling",
+    "label": "Levelling",
+    "hint": "Shows almost everything, with build gear of any level.",
+    "strictness": "soft",
+    "highlightAt": 1,
+    "minItemLevel": 1,
+    "areaLevel": 30
+  },
+  {
+    "id": "early-maps",
+    "label": "Early maps",
+    "hint": "Hides clear junk, with build gear from item level 65.",
+    "strictness": "regular",
+    "highlightAt": 5,
+    "minItemLevel": 65,
+    "areaLevel": 68
+  },
+  {
+    "id": "endgame",
+    "label": "Endgame",
+    "hint": "Hides weak gear, with build gear from item level 75.",
+    "strictness": "semi-strict",
+    "highlightAt": 10,
+    "minItemLevel": 75,
+    "areaLevel": 80
+  }
+]

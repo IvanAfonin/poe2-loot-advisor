@@ -24,18 +24,18 @@ The Build workflow on GitHub also makes a Windows installer for every push to `m
 ## How it decides
 
 - **Uniques, currency, gems and runes** use poe.ninja prices. Your trade limits are in Settings. Without prices, it falls back to the value tiers in NeverSink's filter.
-- **Rare and magic gear** has no public price list. The app scores its modifiers from 0 to 100 instead. The score is an estimate, so check the trade site before you sell. The weights are in [`src/lib/item/stats.ts`](src/lib/item/stats.ts).
-- **Builds** are listed in [`src/data/builds.json`](src/data/builds.json), with the guide each one is based on. Ladder shares there are a snapshot, so update them as the meta moves.
+- **Rare and magic gear** has no public price list. The app scores its modifiers from 0 to 100 instead. The score is an estimate, so check the trade site before you sell. "Find similar on the trade site" opens it with the item's best modifiers filled in. The weights are in [`src/lib/item/stats.ts`](src/lib/item/stats.ts).
+- **Builds** are listed in [`src/data/builds.json`](src/data/builds.json), with the guide each one is based on. Ladder shares there are a snapshot, so update them as the meta moves. You can add your own builds in the app: paste a guide, and it picks out the gear, stats and uniques that the text names.
 
 ## The loot filter
 
-Pick your builds, choose Show, Valuable or Hide for each resource, and add rules for single items. The preview shows how sample drops will look. The app puts these rules in front of an unmodified copy of NeverSink's filter, which handles everything else. "Valuable" never hides an item without a reliable price.
+Pick a stage (levelling, early maps or endgame) and your builds, choose Show, Valuable or Hide for each resource, and add rules for single items. The preview shows how sample drops will look. The app puts these rules in front of an unmodified copy of NeverSink's filter, which handles everything else. "Valuable" never hides an item without a reliable price.
 
 With "Save every change" on, the app rewrites the filter file as you edit. The game doesn't notice that by itself, so reload the filter in the game's options. The app reminds you when that's needed.
 
 ### Let an AI app edit it
 
-"Connect an AI app" on the filter screen shows the setup for Claude Code, Claude Desktop and other apps that support [MCP](https://modelcontextprotocol.io). The AI app starts this program with `--mcp` and talks to it directly, so no network port is open. It gets five tools: `get_filter`, `update_filter`, `add_rule`, `remove_rule` and `search_items`. Changes show in the app right away with an Undo button. Invalid names are refused, because the game rejects a filter that has them.
+"Connect an AI app" on the filter screen shows the setup for Claude Code, Claude Desktop and other apps that support [MCP](https://modelcontextprotocol.io). The AI app starts this program with `--mcp` and talks to it directly, so no network port is open. It can change the filter, its rules and your own builds, and look up item names and prices. Changes show in the app right away with an Undo button. Invalid names are refused, because the game rejects a filter that has them.
 
 ## Limits
 
@@ -43,7 +43,7 @@ With "Save every change" on, the app rewrites the filter file as you edit. The g
 - It reads the clipboard once each time you press Ctrl+C while Path of Exile 2 is the active window, to follow [GGG's rule](https://www.pathofexile.com/developer/docs) of one read per key press. It never reads it at startup, in other programs, or when "Read copied items" is off. Text that isn't an item is dropped.
 - It never sends keys to the game or changes its install files.
 - Reading copied items works on Windows only. If the game runs as administrator, the app must too. Elsewhere, use "Paste items".
-- It doesn't call the trade site's API, because GGG doesn't allow that. It opens the site in your browser.
+- It doesn't call the trade site's API, because GGG doesn't allow that. It opens the site in your browser with the search in the link.
 - poe.ninja asks apps with many users to [fetch prices through their own server](https://poe.ninja/docs/api). This app calls it directly, at most once an hour per league. Add a server before you share the app widely.
 
 ## Credits

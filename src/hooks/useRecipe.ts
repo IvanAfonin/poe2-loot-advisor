@@ -9,6 +9,7 @@ const DEFAULT_RECIPE: Recipe = {
   name: "Loot Advisor",
   strictness: "semi-strict",
   builds: BUILDS.map((build) => build.id),
+  ownBuilds: [],
   highlightAt: 10,
   minItemLevel: 75,
   resources: {},

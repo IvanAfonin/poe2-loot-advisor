@@ -3,7 +3,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { loadBase } from "@/hooks/useGameFilter";
 import type { Build } from "@/lib/builds";
 import { type PreviewDrop, previewDrops } from "@/lib/filter/preview";
-import type { Recipe } from "@/lib/filter/recipe";
+import { currentStage, type Recipe } from "@/lib/filter/recipe";
 import { type Drop, type Look, lookOf, parseFilter } from "@/lib/filter/simulate";
 
 const DEFAULT_TEXT: Record<Drop["rarity"], string> = {
@@ -24,20 +24,21 @@ export function FilterPreview({ recipe, builds, rules }: { recipe: Recipe; build
     };
   }, [recipe.strictness]);
 
+  const level = currentStage(recipe)?.areaLevel ?? 80;
   const drops = useMemo(() => {
     if (!base) return [];
     const blocks = [...parseFilter(rules), ...base];
-    return previewDrops(builds, recipe.rules).map((item) => ({ ...item, look: lookOf(item.drop, blocks) }));
-  }, [base, rules, builds, recipe.rules]);
+    return previewDrops(builds, recipe.rules, level).map((item) => ({ ...item, look: lookOf(item.drop, blocks) }));
+  }, [base, rules, builds, recipe.rules, level]);
   const visible = drops.filter(({ look }) => look.visible);
   const hidden = drops.filter(({ look }) => !look.visible);
 
   return (
-    <ScrollArea className="min-h-0 bg-[oklch(0.13_0.008_60)]">
+    <ScrollArea className="min-h-0 bg-ground">
       <section aria-label="Preview" className="space-y-6 p-6">
         <div>
           <h2 className="text-lg font-semibold">Preview</h2>
-          <p className="text-sm text-muted-foreground">Sample drops in a level 80 map. It changes as you edit.</p>
+          <p className="text-sm text-muted-foreground">Sample drops in a level {level} area. It changes as you edit.</p>
         </div>
         <ul className="flex flex-wrap items-center gap-1.5">
           {visible.map((item) => <li key={`${item.drop.rarity} ${item.label}`}><DropLabel {...item} /></li>)}

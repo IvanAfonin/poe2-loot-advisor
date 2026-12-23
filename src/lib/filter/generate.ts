@@ -1,4 +1,4 @@
-import type { Build } from "@/lib/builds";
+import { type Build, buildLabel, buildTitle } from "@/lib/builds";
 import { groupNames, isFilterType, resourceGroup, uniqueBases } from "@/lib/gameData";
 import type { PriceBook } from "@/lib/prices";
 import { describeRule, type Recipe, RESOURCES, type Resource, type Rule, type RuleColor } from "./recipe";
@@ -117,7 +117,7 @@ function armourRules(builds: Build[], minItemLevel: number): string[] {
     const banned = (["ar", "ev", "es"] as const).filter((defence) => !group[0].defences.includes(defence));
     return block(
       "Show",
-      `Rare armour for ${group.map((build) => build.ascendancy).join(", ")}`,
+      `Rare armour for ${group.map((build) => buildLabel(build)).join(", ")}`,
       ["Rarity Rare", `ItemLevel >= ${minItemLevel}`, `Class == ${quote(ARMOUR)}`, ...banned.map((defence) => `${DEFENCE_CONDITION[defence]} 0`)],
       BUILD_GEAR,
     );
@@ -156,7 +156,7 @@ export function generateRules(recipe: Recipe, builds: Build[], prices: PriceBook
       : []),
     ...(weapons.length > 0
       ? [
-          block("Show", `Rare weapons for ${builds.map((build) => build.ascendancy).join(", ")}`, ["Rarity Rare", `ItemLevel >= ${minItemLevel}`, `Class == ${quote(weapons)}`], BUILD_GEAR),
+          block("Show", `Rare weapons for ${builds.map((build) => buildLabel(build)).join(", ")}`, ["Rarity Rare", `ItemLevel >= ${minItemLevel}`, `Class == ${quote(weapons)}`], BUILD_GEAR),
           ...armourRules(builds, minItemLevel),
         ]
       : []),
@@ -169,7 +169,7 @@ export function assembleFilter(rules: string, base: string, recipe: Recipe, buil
     MARKER,
     "# Edit it in the app. Changes made here are replaced the next time the app saves.",
     prices ? `# Prices: poe.ninja, ${prices.source.league}` : "# Prices: none loaded",
-    `# Builds: ${builds.map((build) => `${build.ascendancy} ${build.name}`).join(", ") || "none"}`,
+    `# Builds: ${builds.map((build) => buildTitle(build)).join(", ") || "none"}`,
     `# Base: NeverSink's filter (${recipe.strictness}), unmodified, below the line. Get the original at https://www.filterblade.xyz`,
     "",
     rules,
