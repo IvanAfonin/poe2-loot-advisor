@@ -6,6 +6,9 @@ import type { League, Prices } from "@/lib/prices";
 /** False when the UI runs in a plain browser with `bun run dev`. Only pasting works there. */
 export const isDesktop = isTauri();
 
+/** Reading copied items needs the Windows version. Elsewhere, items are pasted. */
+export const canWatch = isDesktop && navigator.userAgent.includes("Windows");
+
 function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isDesktop) return Promise.reject(new Error("This needs the desktop app."));
   return invoke<T>(command, args);
@@ -16,7 +19,7 @@ export const fetchPrices = (league: string) => call<Prices>("fetch_prices", { le
 export const saveFilter = (name: string, contents: string) => call<string>("save_filter", { name, contents });
 
 export function setWatching(enabled: boolean): void {
-  if (isDesktop) void invoke("set_watching", { enabled });
+  if (canWatch) void invoke("set_watching", { enabled });
 }
 
 export function onItemCopied(handler: (text: string) => void): () => void {

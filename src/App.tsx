@@ -12,7 +12,7 @@ import { type Entry, ItemsPage } from "@/features/ItemsPage";
 import { SettingsPage } from "@/features/SettingsPage";
 import { usePrices } from "@/hooks/usePrices";
 import { useStored } from "@/hooks/useStored";
-import { isDesktop, onItemCopied, setWatching } from "@/lib/backend";
+import { canWatch, isDesktop, onItemCopied, setWatching } from "@/lib/backend";
 import { BUILDS } from "@/lib/builds";
 import { evaluate } from "@/lib/evaluate";
 import { parseItem, splitItems } from "@/lib/item/parse";
@@ -74,7 +74,7 @@ export default function App() {
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         <div className="flex items-center gap-2">
-          <Switch id="watching" checked={settings.watching} disabled={!isDesktop} onCheckedChange={(watching) => change({ watching })} />
+          <Switch id="watching" checked={canWatch && settings.watching} disabled={!canWatch} onCheckedChange={(watching) => change({ watching })} />
           <Label htmlFor="watching">Read copied items</Label>
         </div>
         <div className="ml-auto flex items-center gap-2">
@@ -95,7 +95,7 @@ export default function App() {
           <ItemsPage
             entries={entries}
             league={settings.league}
-            watching={settings.watching}
+            watching={canWatch && settings.watching}
             exaltedPerDivine={rate}
             onAdd={add}
             onRemove={(id) => setSaved((old) => old.filter((entry) => entry.id !== id))}

@@ -8,7 +8,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { RARITY_TEXT, VERDICT_ORDER, VERDICTS } from "@/features/verdicts";
-import { openLink, tradeUrl } from "@/lib/backend";
+import { canWatch, openLink, tradeUrl } from "@/lib/backend";
 import type { Evaluation, Verdict } from "@/lib/evaluate";
 import type { Item } from "@/lib/item/types";
 import { formatExalted } from "@/lib/prices";
@@ -67,7 +67,9 @@ export function ItemsPage({ entries, league, watching, exaltedPerDivine, onAdd, 
           <EmptyDescription>
             {watching
               ? "Hover over an item in Path of Exile 2 and press Ctrl+C. It shows up here with advice."
-              : "Turn on “Read copied items” above, then hover over an item in the game and press Ctrl+C."}
+              : canWatch
+                ? "Turn on “Read copied items” above, then hover over an item in the game and press Ctrl+C."
+                : "Press Ctrl+C on an item in Path of Exile 2, then paste it here."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent><PasteDialog onAdd={onAdd} /></EmptyContent>

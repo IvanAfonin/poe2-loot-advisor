@@ -32,7 +32,9 @@ The loot filter puts a few highlight rules in front of an unmodified copy of Nev
 ## Limits
 
 - The app can't read your stash. Grinding Gear Games [isn't accepting new API apps](https://www.pathofexile.com/developer/docs), and its stash endpoints cover PoE1 only.
-- It reads clipboard text only when it starts with `Item Class:`. It never sends keys to the game or reads game files.
+- It reads the clipboard once each time you press Ctrl+C while Path of Exile 2 is the active window, to follow [GGG's rule](https://www.pathofexile.com/developer/docs) of one read per key press. It never reads it at startup, in other programs, or when "Read copied items" is off. Text that isn't an item is dropped.
+- It never sends keys to the game or changes its install files.
+- Reading copied items works on Windows only. If the game runs as administrator, the app must too. Elsewhere, use "Paste items".
 - It doesn't call the trade site's API, because GGG doesn't allow that. It opens the site in your browser.
 - poe.ninja asks apps with many users to [fetch prices through their own server](https://poe.ninja/docs/api). This app calls it directly, at most once an hour per league. Add a server before you share the app widely.
 
