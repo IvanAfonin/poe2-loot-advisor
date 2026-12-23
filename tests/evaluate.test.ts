@@ -22,7 +22,7 @@ const book = new PriceBook({
 });
 const rules = { tradeAt: 5, sellAnywayAt: 300 };
 const run = (text: string, builds = BUILDS, prices: PriceBook | null = book) => evaluate(parseItem(text)!, builds, prices, rules);
-const greentusk = "Item Class: Two Hand Swords\nRarity: Unique\nGreentusk\nSanctuary Sword\n--------\nItem Level: 70";
+const greentusk = "Item Class: One Hand Swords\nRarity: Unique\nGreentusk\nSanctuary Sword\n--------\nItem Level: 70";
 
 describe("evaluate", () => {
   test("prices the whole stack", () => {

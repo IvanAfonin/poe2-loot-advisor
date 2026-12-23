@@ -12,7 +12,8 @@ const MARKER: &str = "# PoE2 Loot Advisor filter";
 fn folder(app: &AppHandle) -> Result<PathBuf> {
     Ok(app
         .path()
-        .document_dir()?
+        .document_dir()
+        .map_err(|_| Error::Message("Your Documents folder couldn't be found.".into()))?
         .join("My Games")
         .join("Path of Exile 2"))
 }

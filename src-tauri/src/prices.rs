@@ -9,10 +9,11 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use crate::{
+    error::{Error, Result},
+    paths,
+};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
-
-use crate::error::{Error, Result};
 
 const BASE: &str = "https://poe.ninja/poe2/api/economy";
 const MAX_AGE: Duration = Duration::from_secs(60 * 60);
@@ -194,19 +195,26 @@ fn now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-fn cache_file(app: &AppHandle, league: &str) -> Result<PathBuf> {
+fn cache_file(league: &str) -> Result<PathBuf> {
     let slug: String = league
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
-    Ok(app
-        .path()
-        .app_cache_dir()?
-        .join(format!("prices-{slug}.json")))
+    Ok(paths::cache()?.join(format!("prices-{slug}.json")))
 }
 
 fn read_cache(path: &PathBuf) -> Option<Prices> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+}
+
+/// The newest prices on disk, for any league. Never downloads.
+pub fn latest_cached() -> Option<Prices> {
+    fs::read_dir(paths::cache().ok()?)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("prices-"))
+        .filter_map(|entry| read_cache(&entry.path()))
+        .max_by_key(|prices| prices.fetched_at)
 }
 
 async fn overview(
@@ -290,8 +298,8 @@ pub async fn fetch_leagues() -> Result<Vec<League>> {
 /// Returns prices for a league, from disk when they are less than an hour old. If the download
 /// fails, older prices are returned instead, and `fetchedAt` tells the UI how old they are.
 #[tauri::command]
-pub async fn fetch_prices(app: AppHandle, league: String) -> Result<Prices> {
-    let path = cache_file(&app, &league)?;
+pub async fn fetch_prices(league: String) -> Result<Prices> {
+    let path = cache_file(&league)?;
     let cached = read_cache(&path);
     if let Some(prices) = &cached
         && now().saturating_sub(prices.fetched_at) < MAX_AGE.as_secs()

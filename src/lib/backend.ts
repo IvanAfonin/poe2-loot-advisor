@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import type { Recipe } from "@/lib/filter/recipe";
 import type { League, Prices } from "@/lib/prices";
 
 /** False when the UI runs in a plain browser with `bun run dev`. Only pasting works there. */
@@ -22,11 +23,19 @@ export function setWatching(enabled: boolean): void {
   if (canWatch) void invoke("set_watching", { enabled });
 }
 
-export function onItemCopied(handler: (text: string) => void): () => void {
+export const loadRecipe = () => call<Recipe>("load_recipe");
+export const saveRecipe = (recipe: Recipe) => call<void>("save_recipe", { recipe });
+export const mcpProgram = () => call<string>("mcp_program");
+
+function on<T>(event: string, handler: (payload: T) => void): () => void {
   if (!isDesktop) return () => {};
-  const unlisten = listen<string>("item-copied", (event) => handler(event.payload));
+  const unlisten = listen<T>(event, ({ payload }) => handler(payload));
   return () => void unlisten.then((stop) => stop());
 }
+
+export const onItemCopied = (handler: (text: string) => void) => on("item-copied", handler);
+/** Fires when another program, such as an AI app, changes the filter. */
+export const onRecipeChanged = (handler: (recipe: Recipe) => void) => on("recipe-changed", handler);
 
 export function openLink(url: string): void {
   if (isDesktop) void openUrl(url);

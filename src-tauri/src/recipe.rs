@@ -1,0 +1,451 @@
+//! The loot filter as a short list of choices, stored in `filter.json`.
+//!
+//! The app and the MCP server both edit this file. Every change goes through [`Recipe::check`].
+//! `src/lib/filter/recipe.ts` has the same shape and turns it into filter rules.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex},
+    thread,
+    time::Duration,
+};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::{
+    error::{Error, Result},
+    paths,
+};
+
+const MAX_RULES: usize = 100;
+const MAX_NAMES: usize = 200;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Recipe {
+    pub name: String,
+    pub strictness: Strictness,
+    pub builds: Vec<String>,
+    pub highlight_at: f64,
+    pub min_item_level: u32,
+    pub resources: BTreeMap<String, Visibility>,
+    pub rules: Vec<Rule>,
+    pub auto_save: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Strictness {
+    Soft,
+    Regular,
+    SemiStrict,
+    Strict,
+    VeryStrict,
+    UberStrict,
+    UberPlusStrict,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Visibility {
+    /// Show everything NeverSink's filter shows.
+    Show,
+    /// Hide items worth less than highlightAt.
+    Valuable,
+    Hide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Action {
+    Highlight,
+    Show,
+    Hide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub enum Rarity {
+    Normal,
+    Magic,
+    Rare,
+    Unique,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Color {
+    #[default]
+    Gold,
+    Teal,
+    Red,
+    Blue,
+    Purple,
+    White,
+}
+
+/// A rule matches a drop when every condition that is set matches.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Rule {
+    /// Leave empty when adding a rule. The app sets it.
+    #[serde(default)]
+    pub id: String,
+    /// A few words for the player on what the rule is for.
+    #[serde(default)]
+    pub note: String,
+    pub action: Action,
+    /// Exact item names, from search_items. For a unique, use its base type and rarity Unique.
+    #[serde(default)]
+    pub items: Vec<String>,
+    /// Exact item classes, such as "Rings".
+    #[serde(default)]
+    pub classes: Vec<String>,
+    #[serde(default)]
+    pub rarities: Vec<Rarity>,
+    #[serde(default)]
+    pub min_item_level: Option<u32>,
+    #[serde(default)]
+    pub min_stack_size: Option<u32>,
+    #[serde(default)]
+    pub min_quality: Option<u32>,
+    #[serde(default)]
+    pub min_sockets: Option<u32>,
+    /// Used by highlight rules.
+    #[serde(default)]
+    pub color: Color,
+    /// Play a sound. Used by highlight rules.
+    #[serde(default)]
+    pub sound: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Resource {
+    pub id: String,
+    pub label: String,
+    pub priced: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Build {
+    pub id: String,
+    pub name: String,
+    pub ascendancy: String,
+}
+
+/// Names and choices the filter can use, from the data files the UI uses too.
+pub struct Catalog {
+    pub builds: Vec<Build>,
+    pub resources: Vec<Resource>,
+    pub classes: Vec<String>,
+    /// Item names the game accepts in a filter.
+    pub names: BTreeSet<String>,
+}
+
+pub static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
+    #[derive(Deserialize)]
+    struct Tiers {
+        #[serde(rename = "filterTypes")]
+        filter_types: BTreeSet<String>,
+    }
+    #[derive(Deserialize)]
+    struct Base {
+        /// Set when the base may not be in the game yet.
+        u: Option<u8>,
+    }
+    fn read<T: serde::de::DeserializeOwned>(json: &str) -> T {
+        serde_json::from_str(json).expect("bundled data is valid")
+    }
+
+    // The same rule as `isFilterType` in src/lib/gameData.ts.
+    let tiers: Tiers = read(include_str!("../../src/data/tiers.json"));
+    let bases: BTreeMap<String, Base> = read(include_str!("../../src/data/bases.json"));
+    let mut names = tiers.filter_types;
+    names.extend(bases.into_iter().filter_map(|(name, base)| {
+        let crafted = name.starts_with("Runeforged ") || name.starts_with("Runemastered ");
+        (base.u.is_none() && !crafted).then_some(name)
+    }));
+    Catalog {
+        builds: read(include_str!("../../src/data/builds.json")),
+        resources: read(include_str!("../../src/data/resources.json")),
+        classes: read(include_str!("../../src/data/item-classes.json")),
+        names,
+    }
+});
+
+impl Default for Recipe {
+    fn default() -> Self {
+        Self {
+            name: "Loot Advisor".into(),
+            strictness: Strictness::SemiStrict,
+            builds: CATALOG
+                .builds
+                .iter()
+                .map(|build| build.id.clone())
+                .collect(),
+            highlight_at: 10.0,
+            min_item_level: 75,
+            resources: BTreeMap::new(),
+            rules: Vec::new(),
+            auto_save: false,
+        }
+    }
+}
+
+fn fail<T>(message: impl Into<String>) -> Result<T> {
+    Err(Error::Message(message.into()))
+}
+
+impl Rule {
+    fn check(&self) -> Result<()> {
+        let id = &self.id;
+        for name in &self.items {
+            if !CATALOG.names.contains(name) {
+                return fail(format!(
+                    "{id}: the filter can't match an item called \"{name}\". Use an exact name from search_items."
+                ));
+            }
+        }
+        for class in &self.classes {
+            if !CATALOG.classes.contains(class) {
+                return fail(format!(
+                    "{id}: \"{class}\" is not an item class. Classes: {}.",
+                    CATALOG.classes.join(", ")
+                ));
+            }
+        }
+        if self.items.len() > MAX_NAMES {
+            return fail(format!("{id}: a rule can name at most {MAX_NAMES} items."));
+        }
+        if self.items.is_empty() && self.classes.is_empty() {
+            return fail(format!(
+                "{id}: name at least one item or item class, so the rule doesn't match every drop."
+            ));
+        }
+        if self.note.chars().count() > 120 || self.note.chars().any(char::is_control) {
+            return fail(format!(
+                "{id}: keep the note to one line of up to 120 characters."
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Recipe {
+    pub fn check(&self) -> Result<()> {
+        for id in &self.builds {
+            if !CATALOG.builds.iter().any(|build| build.id == *id) {
+                return fail(format!("There is no build with the id \"{id}\"."));
+            }
+        }
+        for (id, visibility) in &self.resources {
+            let Some(resource) = CATALOG.resources.iter().find(|resource| resource.id == *id)
+            else {
+                return fail(format!("There is no resource with the id \"{id}\"."));
+            };
+            if *visibility == Visibility::Valuable && !resource.priced {
+                return fail(format!(
+                    "{} have no prices. Use show or hide.",
+                    resource.label
+                ));
+            }
+        }
+        if !(self.highlight_at.is_finite() && self.highlight_at >= 0.01) {
+            return fail("highlightAt must be at least 0.01 exalted.");
+        }
+        if !(1..=100).contains(&self.min_item_level) {
+            return fail("minItemLevel must be from 1 to 100.");
+        }
+        if self.rules.len() > MAX_RULES {
+            return fail(format!(
+                "The filter can have at most {MAX_RULES} own rules."
+            ));
+        }
+        let mut ids = BTreeSet::new();
+        for rule in &self.rules {
+            if rule.id.is_empty() || !ids.insert(&rule.id) {
+                return fail("Every rule needs its own id.");
+            }
+            rule.check()?;
+        }
+        Ok(())
+    }
+
+    /// Adds a rule in front of the others, so it wins over them, and returns its id.
+    pub fn add_rule(&mut self, mut rule: Rule) -> String {
+        let last = self
+            .rules
+            .iter()
+            .filter_map(|rule| rule.id.strip_prefix("rule-")?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        rule.id = format!("rule-{}", last + 1);
+        let id = rule.id.clone();
+        self.rules.insert(0, rule);
+        id
+    }
+
+    pub fn load_from(path: &Path) -> Result<Self> {
+        match fs::read_to_string(path) {
+            Ok(text) => Ok(serde_json::from_str(&text)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Checks and stores the recipe. Returns the text that was written.
+    pub fn save_to(&self, path: &Path) -> Result<String> {
+        self.check()?;
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let text = serde_json::to_string_pretty(self)?;
+        // The other program may read at any time, so replace the file in one step.
+        let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+        fs::write(&temporary, &text)?;
+        fs::rename(&temporary, path)?;
+        Ok(text)
+    }
+}
+
+pub fn file() -> Result<PathBuf> {
+    Ok(paths::config()?.join("filter.json"))
+}
+
+/// What the app itself last read or wrote, to tell its own changes from outside ones.
+#[derive(Default)]
+pub struct LastKnown(Mutex<Option<String>>);
+
+#[tauri::command]
+pub fn load_recipe(last: tauri::State<'_, LastKnown>) -> Result<Recipe> {
+    let path = file()?;
+    let mut last = last.0.lock().expect("not poisoned");
+    *last = fs::read_to_string(&path).ok();
+    Recipe::load_from(&path)
+}
+
+#[tauri::command]
+pub fn save_recipe(recipe: Recipe, last: tauri::State<'_, LastKnown>) -> Result<()> {
+    // Held while writing, so the watcher can't see the file before `last` is up to date.
+    let mut last = last.0.lock().expect("not poisoned");
+    *last = Some(recipe.save_to(&file()?)?);
+    Ok(())
+}
+
+/// Tells the UI when another program changes the recipe.
+pub fn watch(app: AppHandle) {
+    thread::spawn(move || {
+        let Ok(path) = file() else { return };
+        loop {
+            thread::sleep(Duration::from_millis(300));
+            let state = app.state::<LastKnown>();
+            let mut last = state.0.lock().expect("not poisoned");
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if last.as_ref() == Some(&text) {
+                continue;
+            }
+            // Leave a file alone that someone broke by hand. The app keeps its last good recipe.
+            let recipe = serde_json::from_str::<Recipe>(&text)
+                .ok()
+                .filter(|recipe| recipe.check().is_ok());
+            *last = Some(text);
+            drop(last);
+            if let Some(recipe) = recipe {
+                let _ = app.emit("recipe-changed", recipe);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule(json: &str) -> Rule {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_default_recipe_is_valid() {
+        Recipe::default().check().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Recipe>("{}").unwrap(),
+            Recipe::default()
+        );
+    }
+
+    #[test]
+    fn new_rules_go_first_with_a_fresh_id() {
+        let mut recipe = Recipe::default();
+        recipe.add_rule(rule(r#"{"action":"hide","classes":["Rings"]}"#));
+        let id = recipe.add_rule(rule(
+            r#"{"id":"rule-1","action":"highlight","items":["Divine Orb"]}"#,
+        ));
+        assert_eq!(id, "rule-2");
+        assert_eq!(recipe.rules[0].id, "rule-2");
+        recipe.check().unwrap();
+    }
+
+    #[test]
+    fn rejects_what_would_break_the_filter() {
+        for (json, reason) in [
+            (
+                r#"{"action":"hide","items":["Divine Orbb"]}"#,
+                "Divine Orbb",
+            ),
+            (r#"{"action":"hide","items":["\"\nHide"]}"#, "can't match"),
+            (
+                r#"{"action":"hide","classes":["Ring"]}"#,
+                "not an item class",
+            ),
+            (r#"{"action":"hide"}"#, "every drop"),
+            (
+                r#"{"action":"hide","classes":["Rings"],"note":"a\nHide"}"#,
+                "one line",
+            ),
+        ] {
+            let mut recipe = Recipe::default();
+            recipe.add_rule(rule(json));
+            let error = recipe.check().unwrap_err().to_string();
+            assert!(error.contains(reason), "{error}");
+        }
+    }
+
+    #[test]
+    fn checks_builds_resources_and_numbers() {
+        let mut recipe = Recipe {
+            builds: vec!["nope".into()],
+            ..Recipe::default()
+        };
+        assert!(recipe.check().is_err());
+        recipe = Recipe::default();
+        recipe.resources.insert("gold".into(), Visibility::Valuable);
+        assert!(recipe.check().is_err());
+        recipe = Recipe {
+            highlight_at: f64::NAN,
+            ..Recipe::default()
+        };
+        assert!(recipe.check().is_err());
+    }
+
+    #[test]
+    fn survives_a_round_trip_and_keeps_a_broken_file() {
+        let folder = std::env::temp_dir().join(format!("poe2-recipe-{}", std::process::id()));
+        let path = folder.join("filter.json");
+        assert_eq!(Recipe::load_from(&path).unwrap(), Recipe::default());
+        let mut recipe = Recipe::default();
+        recipe.add_rule(rule(
+            r#"{"action":"highlight","items":["Divine Orb"],"minStackSize":2}"#,
+        ));
+        recipe.save_to(&path).unwrap();
+        assert_eq!(Recipe::load_from(&path).unwrap(), recipe);
+        fs::write(&path, "{oops").unwrap();
+        assert!(Recipe::load_from(&path).is_err());
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

@@ -9,7 +9,7 @@ import { mkdir, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { $ } from "bun";
-import { collectBaseTypes, extractTiers } from "../src/lib/filter/neversink";
+import { collectBaseTypes, extractGroups, extractTiers } from "../src/lib/filter/neversink";
 
 const root = path.resolve(import.meta.dir, "..");
 const work = path.join(tmpdir(), `poe2-data-${Date.now()}`);
@@ -21,6 +21,7 @@ await $`git clone -q --depth 1 https://github.com/NeverSinkDev/NeverSink-Filter-
 interface RawItem {
   name?: string;
   namespace: string;
+  icon: string;
   unique?: { base: string };
   craftable?: { category: string };
   armour?: { ar?: unknown; ev?: unknown; es?: unknown };
@@ -31,7 +32,8 @@ const lines = (await Bun.file(`${work}/ee2/renderer/public/data/en/items.ndjson`
   .filter(Boolean)
   .map((line) => JSON.parse(line) as RawItem);
 
-const bases: Record<string, { c: string; d?: string }> = {};
+/** `u` marks bases without a trade site icon. They may not be in the game yet. */
+const bases: Record<string, { c: string; d?: string; u?: 1 }> = {};
 const uniques: Record<string, string[]> = {};
 for (const item of lines) {
   if (!item.name) continue;
@@ -40,7 +42,12 @@ for (const item of lines) {
     if (!list.includes(item.unique.base)) list.push(item.unique.base);
   } else if (item.namespace === "ITEM") {
     const defences = (["ar", "ev", "es"] as const).filter((key) => item.armour?.[key]).join("+");
-    bases[item.name] = { c: item.craftable?.category ?? "Other", ...(defences && { d: defences }) };
+    const unconfirmed = item.icon === "%NOT_FOUND%";
+    bases[item.name] = {
+      c: item.craftable?.category ?? "Other",
+      ...(defences && { d: defences }),
+      ...(unconfirmed && { u: 1 as const }),
+    };
   }
 }
 
@@ -50,9 +57,11 @@ for (const old of await readdir(filterDir)) await rm(path.join(filterDir, old));
 
 const names = (await readdir(`${work}/ns`)).filter((name) => name.endsWith(".filter")).sort();
 const filterTypes = new Set<string>();
+const texts: string[] = [];
 let softest = "";
 for (const name of names) {
   const text = await Bun.file(`${work}/ns/${name}`).text();
+  texts.push(text);
   if (name.includes("0-SOFT")) softest = text;
   for (const type of collectBaseTypes(text)) filterTypes.add(type);
   const slug = name.match(/- \d-(.+)\.filter$/)![1].toLowerCase();
@@ -64,7 +73,7 @@ await Bun.write(path.join(root, "src/data/bases.json"), JSON.stringify(bases));
 await Bun.write(path.join(root, "src/data/uniques.json"), JSON.stringify(uniques));
 await Bun.write(
   path.join(root, "src/data/tiers.json"),
-  JSON.stringify({ version, ...extractTiers(softest), filterTypes: [...filterTypes].sort() }),
+  JSON.stringify({ version, ...extractTiers(softest), groups: extractGroups(texts), filterTypes: [...filterTypes].sort() }),
 );
 await rm(work, { recursive: true });
 console.log(

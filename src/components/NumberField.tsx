@@ -10,13 +10,15 @@ interface Props {
   value: number;
   min?: number;
   max?: number;
+  /** Only accept whole numbers. */
+  whole?: boolean;
   onChange: (value: number) => void;
 }
 
 /** A number input that saves only valid values, so it can be empty while typing. */
-export function NumberField({ id, label, unit, hint, value, min = 0, max, onChange }: Props) {
+export function NumberField({ id, label, unit, hint, value, min = 0, max, whole = false, onChange }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
-  const valid = (text: string) => text.trim() !== "" && Number(text) >= min && (max === undefined || Number(text) <= max);
+  const valid = (text: string) => text.trim() !== "" && Number(text) >= min && (max === undefined || Number(text) <= max) && (!whole || Number.isInteger(Number(text)));
 
   return (
     <div className="space-y-1.5">

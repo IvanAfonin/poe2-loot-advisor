@@ -1,0 +1,13 @@
+[
+  { "id": "currency", "label": "Currency", "example": "Exalted and Chaos Orbs", "priced": true, "classes": [], "names": [], "categories": ["Currency", "Verisium", "Abyss", "Expedition"] },
+  { "id": "runes", "label": "Runes and soul cores", "example": "Adept Rune", "priced": true, "classes": ["Augment"], "names": [], "categories": ["Runes", "SoulCores", "Idols"] },
+  { "id": "gems", "label": "Gems", "example": "Uncut and lineage gems", "priced": true, "classes": [], "names": ["Uncut Skill Gem", "Uncut Spirit Gem", "Uncut Support Gem"], "categories": ["UncutGems", "LineageSupportGems"] },
+  { "id": "essences", "label": "Essences", "example": "Essence of the Body", "priced": true, "classes": [], "names": [], "categories": ["Essences"] },
+  { "id": "omens", "label": "Omens", "example": "Omen of Whittling", "priced": true, "classes": ["Omen"], "names": [], "categories": ["Ritual"] },
+  { "id": "fragments", "label": "Keys and fragments", "example": "Reliquary keys, tablets", "priced": true, "classes": [], "names": [], "categories": ["Fragments"] },
+  { "id": "delirium", "label": "Delirium liquids", "example": "Liquid Isolation", "priced": true, "classes": [], "names": [], "categories": ["Delirium"] },
+  { "id": "catalysts", "label": "Catalysts", "example": "Flesh Catalyst", "priced": true, "classes": [], "names": [], "categories": ["Breach"] },
+  { "id": "waystones", "label": "Waystones", "example": "Waystone (Tier 15)", "priced": false, "classes": ["Waystones"], "names": [], "categories": [] },
+  { "id": "flasks", "label": "Flasks and charms", "example": "Ultimate Life Flask", "priced": false, "classes": ["Charms", "Life Flasks", "Mana Flasks"], "names": [], "categories": [] },
+  { "id": "gold", "label": "Gold", "example": "Small piles too", "priced": false, "classes": [], "names": ["Gold"], "categories": [] }
+]

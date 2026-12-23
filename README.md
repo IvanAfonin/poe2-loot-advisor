@@ -1,6 +1,6 @@
 # PoE2 Loot Advisor
 
-A desktop app for Path of Exile 2. Hover over an item, press Ctrl+C, and it tells you whether to trade it, keep it for a popular build, or skip it. It can also save a loot filter based on the same advice.
+A desktop app for Path of Exile 2. Hover over an item, press Ctrl+C, and it tells you whether to trade it, keep it for a popular build, or skip it. It also builds a loot filter from the builds and resources you pick, and AI apps such as Claude can edit that filter for you.
 
 ## Run it
 
@@ -25,9 +25,17 @@ The Build workflow on GitHub also makes a Windows installer for every push to `m
 
 - **Uniques, currency, gems and runes** use poe.ninja prices. Your trade limits are in Settings. Without prices, it falls back to the value tiers in NeverSink's filter.
 - **Rare and magic gear** has no public price list. The app scores its modifiers from 0 to 100 instead. The score is an estimate, so check the trade site before you sell. The weights are in [`src/lib/item/stats.ts`](src/lib/item/stats.ts).
-- **Builds** are listed in [`src/lib/builds.ts`](src/lib/builds.ts), with the guide each one is based on. Ladder shares there are a snapshot, so update them as the meta moves.
+- **Builds** are listed in [`src/data/builds.json`](src/data/builds.json), with the guide each one is based on. Ladder shares there are a snapshot, so update them as the meta moves.
 
-The loot filter puts a few highlight rules in front of an unmodified copy of NeverSink's filter. It never hides anything on its own.
+## The loot filter
+
+Pick your builds, choose Show, Valuable or Hide for each resource, and add rules for single items. The preview shows how sample drops will look. The app puts these rules in front of an unmodified copy of NeverSink's filter, which handles everything else. "Valuable" never hides an item without a reliable price.
+
+With "Save every change" on, the app rewrites the filter file as you edit. The game doesn't notice that by itself, so reload the filter in the game's options. The app reminds you when that's needed.
+
+### Let an AI app edit it
+
+"Connect an AI app" on the filter screen shows the setup for Claude Code, Claude Desktop and other apps that support [MCP](https://modelcontextprotocol.io). The AI app starts this program with `--mcp` and talks to it directly, so no network port is open. It gets five tools: `get_filter`, `update_filter`, `add_rule`, `remove_rule` and `search_items`. Changes show in the app right away with an Undo button. Invalid names are refused, because the game rejects a filter that has them.
 
 ## Limits
 

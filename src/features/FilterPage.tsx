@@ -1,119 +1,220 @@
-import { useState } from "react";
+import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NumberField } from "@/components/NumberField";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorText, isDesktop, saveFilter } from "@/lib/backend";
-import type { Build } from "@/lib/builds";
-import { type GeneratedFilter, generateFilter, STRICTNESS, type Strictness } from "@/lib/filter/generate";
-import { economyVersion } from "@/lib/gameData";
-import type { PriceBook } from "@/lib/prices";
-import type { Settings } from "@/lib/settings";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ConnectDialog } from "@/features/ConnectDialog";
+import { FilterPreview } from "@/features/FilterPreview";
+import type { GameFilter } from "@/hooks/useGameFilter";
+import { isDesktop } from "@/lib/backend";
+import { type Build, BUILDS } from "@/lib/builds";
+import {
+  describeRule,
+  itemRule,
+  nextRuleId,
+  type Recipe,
+  RESOURCES,
+  type Rule,
+  type RuleAction,
+  STRICTNESS,
+  type Strictness,
+  type Visibility,
+} from "@/lib/filter/recipe";
+import { filterNames } from "@/lib/gameData";
 
-const FILTERS = import.meta.glob<string>("@/assets/filters/*.filter", { query: "?raw", import: "default" });
-
-async function loadBase(strictness: Strictness): Promise<string> {
-  const load = FILTERS[`/src/assets/filters/${strictness}.filter`];
-  if (!load) throw new Error(`The ${strictness} filter is missing from this build.`);
-  return load();
-}
+/** The chosen option in a row of three. */
+const CHOICE = "text-muted-foreground data-[state=on]:bg-accent data-[state=on]:text-primary";
 
 interface Props {
-  settings: Settings;
+  recipe: Recipe;
   builds: Build[];
-  prices: PriceBook | null;
-  onChange: (change: Partial<Settings>) => void;
+  gameFilter: GameFilter;
+  hasPrices: boolean;
+  onChange: (change: Partial<Recipe>) => void;
 }
 
-export function FilterPage({ settings, builds, prices, onChange }: Props) {
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ path: string; filter: GeneratedFilter } | null>(null);
-  const strictness = STRICTNESS.find(({ id }) => id === settings.strictness) ?? STRICTNESS[2];
+export function FilterPage({ recipe, builds, gameFilter, hasPrices, onChange }: Props) {
+  const strictness = STRICTNESS.find(({ id }) => id === recipe.strictness)!;
+  const toggleBuild = (id: string) =>
+    onChange({ builds: recipe.builds.includes(id) ? recipe.builds.filter((other) => other !== id) : [...recipe.builds, id] });
 
-  const save = async () => {
-    setSaving(true);
-    try {
-      const filter = generateFilter(
-        await loadBase(strictness.id),
-        { strictness: strictness.id, highlightAt: settings.highlightAt, minItemLevel: settings.minItemLevel, builds, prices },
-        new Date(),
-      );
-      setSaved({ path: await saveFilter(settings.filterName, filter.text), filter });
-    } catch (error) {
-      setSaved(null);
-      toast.error(errorText(error));
-    } finally {
-      setSaving(false);
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(24rem,3fr)_minmax(18rem,2fr)] divide-x">
+        <ScrollArea className="min-h-0">
+          {/* "relative" keeps the select's hidden form control inside the scrolling area. */}
+          <div className="relative space-y-8 p-6">
+            <Section title="Builds" hint="Gear for these builds stands out in teal. They also decide what the Items screen keeps.">
+              <div className="flex flex-wrap gap-2">
+                {BUILDS.map((build) => {
+                  const on = recipe.builds.includes(build.id);
+                  return (
+                    <Button key={build.id} size="sm" variant={on ? "secondary" : "outline"} aria-pressed={on} onClick={() => toggleBuild(build.id)}>
+                      {on && <Check className="text-keep" />}
+                      {build.ascendancy} <span className="font-normal text-muted-foreground">{build.name}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </Section>
+
+            <Section
+              title="What to see"
+              hint={hasPrices ? `“Valuable” hides what sells for less than ${recipe.highlightAt} exalted.` : "“Valuable” needs prices, and they aren’t loaded. Until then it shows everything."}
+            >
+              <ul className="divide-y">
+                {RESOURCES.map((resource) => (
+                  <li key={resource.id} className="flex items-center justify-between gap-4 py-1.5">
+                    <div>
+                      <p>{resource.label}</p>
+                      <p className="text-sm text-muted-foreground">{resource.example}</p>
+                    </div>
+                    <ToggleGroup
+                      type="single"
+                      size="sm"
+                      variant="outline"
+                      spacing={0}
+                      aria-label={resource.label}
+                      value={recipe.resources[resource.id] ?? "show"}
+                      // Radix sends an empty value when the active choice is pressed again.
+                      onValueChange={(value) => value && onChange({ resources: { ...recipe.resources, [resource.id]: value as Visibility } })}
+                    >
+                      <ToggleGroupItem value="show" className={CHOICE}>Show</ToggleGroupItem>
+                      {resource.priced && <ToggleGroupItem value="valuable" className={CHOICE}>Valuable</ToggleGroupItem>}
+                      <ToggleGroupItem value="hide" className={CHOICE}>Hide</ToggleGroupItem>
+                    </ToggleGroup>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+
+            <Section title="Your own rules" hint="These win over everything else.">
+              <RuleList rules={recipe.rules} onChange={(rules) => onChange({ rules })} />
+            </Section>
+
+            <Section title="Limits">
+              <div className="flex flex-wrap gap-x-8 gap-y-5">
+                <NumberField id="highlight-at" label="Valuable from" unit="exalted" min={0.01} value={recipe.highlightAt} onChange={(highlightAt) => onChange({ highlightAt })} />
+                <NumberField id="min-item-level" label="Build gear from item level" min={1} max={100} whole value={recipe.minItemLevel} onChange={(minItemLevel) => onChange({ minItemLevel })} />
+                <div className="space-y-1.5">
+                  <Label htmlFor="strictness">Everything else</Label>
+                  <Select value={recipe.strictness} onValueChange={(value) => onChange({ strictness: value as Strictness })}>
+                    <SelectTrigger id="strictness" className="w-44"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {STRICTNESS.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">{strictness.hint}</p>
+                </div>
+              </div>
+            </Section>
+          </div>
+        </ScrollArea>
+        <FilterPreview recipe={recipe} builds={builds} rules={gameFilter.rules} />
+      </div>
+      <SaveBar recipe={recipe} gameFilter={gameFilter} onChange={onChange} />
+    </div>
+  );
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <div>
+        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const ACTIONS: Record<RuleAction, string> = { highlight: "Highlight", show: "Show", hide: "Hide" };
+
+function RuleList({ rules, onChange }: { rules: Rule[]; onChange: (rules: Rule[]) => void }) {
+  const [name, setName] = useState("");
+  const [action, setAction] = useState<RuleAction>("highlight");
+  const listId = useId();
+  const names = useMemo(filterNames, []);
+
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    const wanted = name.trim().toLowerCase();
+    const item = names.find((known) => known.toLowerCase() === wanted);
+    if (!item) {
+      toast.error("Pick an item from the list. The game rejects names it doesn’t know.");
+      return;
     }
+    onChange([itemRule(nextRuleId(rules), item, action), ...rules]);
+    setName("");
   };
 
   return (
-    <ScrollArea className="h-full">
-      <div className="mx-auto max-w-2xl space-y-6 p-6">
-        <header className="space-y-1">
-          <h2 className="text-xl font-semibold">Make a loot filter</h2>
-          <p className="text-muted-foreground">
-            Highlights valuable drops and gear for your builds. NeverSink’s filter ({economyVersion}) handles everything else.
+    <div className="space-y-3">
+      <form onSubmit={add} className="flex gap-2">
+        <Select value={action} onValueChange={(value) => setAction(value as RuleAction)}>
+          <SelectTrigger aria-label="What to do" className="w-32"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {Object.entries(ACTIONS).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Input aria-label="Item name" placeholder="Item name" list={listId} value={name} onChange={(event) => setName(event.target.value)} />
+        <datalist id={listId}>{names.map((known) => <option key={known} value={known} />)}</datalist>
+        <Button type="submit" variant="outline" disabled={!name.trim()}><Plus /> Add</Button>
+      </form>
+      {rules.length > 0 && (
+        <ul className="divide-y">
+          {rules.map((rule) => (
+            <li key={rule.id} className="flex items-center justify-between gap-3 py-1.5">
+              <div className="min-w-0">
+                <p className="truncate"><span className="font-medium">{ACTIONS[rule.action]}</span> {describeRule(rule)}</p>
+                {rule.note && <p className="truncate text-sm text-muted-foreground">{rule.note}</p>}
+              </div>
+              <Button variant="ghost" size="icon" aria-label={`Remove rule: ${ACTIONS[rule.action]} ${describeRule(rule)}`} onClick={() => onChange(rules.filter((other) => other.id !== rule.id))}>
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function SaveBar({ recipe, gameFilter, onChange }: { recipe: Recipe; gameFilter: GameFilter; onChange: (change: Partial<Recipe>) => void }) {
+  const { save, saving, needsReload, dismissReload, path } = gameFilter;
+  return (
+    <footer className="border-t bg-card">
+      {needsReload && (
+        <div role="status" className="flex items-center gap-3 border-b px-6 py-2 text-sm" title={path ?? undefined}>
+          <RefreshCw className="size-4 shrink-0 text-trade" aria-hidden />
+          <p className="flex-1">
+            Saved as “{recipe.name}”. In the game, open Options, pick it in the item filter list, or press reload if it’s already on.
           </p>
-        </header>
-
-        <div className="space-y-5 rounded-lg bg-card p-5">
-          <div className="space-y-1.5">
-            <Label htmlFor="strictness">How much to hide</Label>
-            <Select value={strictness.id} onValueChange={(value) => onChange({ strictness: value as Strictness })}>
-              <SelectTrigger id="strictness" className="w-56"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {STRICTNESS.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <p className="text-sm text-muted-foreground">{strictness.hint}</p>
-          </div>
-          <NumberField
-            id="highlight-at"
-            label="Highlight drops worth at least"
-            unit="exalted"
-            min={0.01}
-            value={settings.highlightAt}
-            onChange={(highlightAt) => onChange({ highlightAt })}
-          />
-          <NumberField
-            id="min-item-level"
-            label="Highlight rare build gear from item level"
-            min={1}
-            max={100}
-            hint={builds.length === 0 ? "No builds are turned on, so no build gear is highlighted." : `For ${builds.length} ${builds.length === 1 ? "build" : "builds"}. Change them on the Builds tab.`}
-            value={settings.minItemLevel}
-            onChange={(minItemLevel) => onChange({ minItemLevel })}
-          />
-          <div className="space-y-1.5">
-            <Label htmlFor="filter-name">Filter name</Label>
-            <Input id="filter-name" className="w-56" value={settings.filterName} maxLength={60} onChange={(event) => onChange({ filterName: event.target.value })} />
-          </div>
-          <Button onClick={save} disabled={saving || !isDesktop || !settings.filterName.trim()}>
-            {saving ? "Saving…" : "Save filter"}
-          </Button>
-          {!isDesktop && <p className="text-sm text-muted-foreground">Saving needs the desktop app.</p>}
-          {!prices && <p className="text-sm text-muted-foreground">Prices aren’t loaded, so the filter will highlight build gear only.</p>}
+          <Button size="sm" variant="ghost" onClick={dismissReload}>Done</Button>
         </div>
-
-        {saved && (
-          <Alert>
-            <AlertTitle>Filter saved</AlertTitle>
-            <AlertDescription className="space-y-2">
-              <p className="font-mono text-xs break-all">{saved.path}</p>
-              <p>In the game, open Options, find the item filter list and pick “{settings.filterName}”. If it was already on, press the reload button next to it.</p>
-              <p>
-                It highlights {saved.filter.valuable.length} valuable items, {saved.filter.valuableUniqueBases.length} bases with
-                valuable uniques and {saved.filter.buildUniqueBases.length} more unique bases for your builds.
-              </p>
-            </AlertDescription>
-          </Alert>
-        )}
+      )}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-6 py-3">
+        <Button onClick={save} disabled={saving || !isDesktop || !recipe.name.trim()}>
+          {saving ? "Saving…" : "Save filter"}
+        </Button>
+        <div className="flex items-center gap-2">
+          <Switch id="auto-save" checked={recipe.autoSave} disabled={!isDesktop} onCheckedChange={(autoSave) => onChange({ autoSave })} />
+          <Label htmlFor="auto-save">Save every change</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label htmlFor="filter-name">Name</Label>
+          <Input id="filter-name" className="w-40" value={recipe.name} maxLength={60} onChange={(event) => onChange({ name: event.target.value })} />
+        </div>
+        <div className="ml-auto"><ConnectDialog /></div>
       </div>
-    </ScrollArea>
+    </footer>
   );
 }

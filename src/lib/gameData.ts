@@ -6,9 +6,9 @@ import type { Tier } from "@/lib/filter/neversink";
 export type Defence = "ar" | "ev" | "es";
 
 const baseMap = new Map(
-  Object.entries(bases as Record<string, { c: string; d?: string }>).map(([name, base]) => [
+  Object.entries(bases as Record<string, { c: string; d?: string; u?: 1 }>).map(([name, base]) => [
     name,
-    { category: base.c, defences: (base.d?.split("+") ?? []) as Defence[] },
+    { category: base.c, defences: (base.d?.split("+") ?? []) as Defence[], confirmed: !base.u },
   ]),
 );
 const uniqueMap = new Map(Object.entries(uniques as Record<string, string[]>));
@@ -30,8 +30,22 @@ export const economyTier = (name: string) => (tiers.names as Record<string, Tier
 export const uniqueBaseTier = (base: string) => (tiers.uniqueBases as Record<string, Tier>)[base];
 
 const filterTypes = new Set(tiers.filterTypes);
-/** True when NeverSink's filter names this base type, so the game is known to accept it. */
-export const isFilterType = (name: string) => filterTypes.has(name);
+/**
+ * True when the game should accept this base type in a filter: NeverSink's filter names it, or the
+ * trade site lists it. One unknown name can make the game reject the whole filter.
+ * Runeforged and Runemastered bases are upgrades that players make, so they never drop.
+ */
+export const isFilterType = (name: string) =>
+  filterTypes.has(name) || (baseMap.get(name)?.confirmed === true && !/^Rune(forged|mastered) /.test(name));
+
+/** Every name that can go into a filter rule, sorted. */
+export const filterNames = () => [...new Set([...tiers.filterTypes, ...Object.keys(bases)])].filter(isFilterType).sort();
+
+const resourceOf = new Map(
+  Object.entries(tiers.groups as Record<string, string[]>).flatMap(([group, names]) => names.map((name) => [name, group] as const)),
+);
+export const resourceGroup = (name: string) => resourceOf.get(name);
+export const groupNames = (id: string) => (tiers.groups as Record<string, string[]>)[id] ?? [];
 
 /** Finds the base inside a magic item's name, such as "Crackling Temple Maul of the Brute". */
 export function findBaseIn(name: string): string | null {

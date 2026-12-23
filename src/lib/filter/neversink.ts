@@ -17,11 +17,11 @@ function quoted(line: string): string[] {
   return [...line.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 }
 
-/** Every base type the filter names. The game has accepted these, so they are safe to reuse. */
+/** Every full base type the filter names. The game has accepted these, so they are safe to reuse. */
 export function collectBaseTypes(filter: string): Set<string> {
   const types = new Set<string>();
   for (const line of filter.split(/\r?\n/)) {
-    if (/^\s*BaseType\s/.test(line)) quoted(line).forEach((type) => types.add(type));
+    if (/^\s*BaseType ==/.test(line)) quoted(line).forEach((type) => types.add(type));
   }
   return types;
 }
@@ -54,4 +54,40 @@ export function extractTiers(filter: string): {
     }
   }
   return { names, uniqueBases };
+}
+
+/** Which resource (see src/data/resources.json) each NeverSink rule type belongs to. */
+const GROUPS: [RegExp, string][] = [
+  [/^currency->essence$/, "essences"],
+  [/^currency->omen$/, "omens"],
+  [/^currency->emotions$/, "delirium"],
+  [/^currency->catalysts$/, "catalysts"],
+  [/^(currency->splinter|fragments->|maplike->special|miscmapitemsextra)/, "fragments"],
+  [/^currency(->leveling)?$/, "currency"],
+  [/^sockets->general$/, "runes"],
+  [/^gems->lineage$/, "gems"],
+];
+
+/** Sorts base types into resources, by the NeverSink rules that name them. */
+export function extractGroups(filters: string[]): Record<string, string[]> {
+  const groups = new Map<string, string>();
+  for (const filter of filters) {
+    let group: string | undefined;
+    let unique = false;
+    for (const line of filter.split(/\r?\n/)) {
+      if (/^#?\s*(Show|Hide)\b/.test(line)) {
+        const type = line.match(/^(?:Show|Hide).*\$type->(\S+)/)?.[1];
+        group = type && GROUPS.find(([pattern]) => pattern.test(type))?.[1];
+        unique = false;
+      } else if (/^\s*Rarity Unique/.test(line)) {
+        unique = true;
+      } else if (group && !unique && /^\s*BaseType ==/.test(line)) {
+        for (const name of quoted(line)) if (!groups.has(name)) groups.set(name, group);
+      }
+    }
+  }
+  const result: Record<string, string[]> = {};
+  for (const [name, group] of groups) (result[group] ??= []).push(name);
+  for (const names of Object.values(result)) names.sort();
+  return result;
 }
