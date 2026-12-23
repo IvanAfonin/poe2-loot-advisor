@@ -10,11 +10,19 @@ mod recipe;
 use std::sync::atomic::AtomicBool;
 
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Reopens the window where it was, such as on a second monitor.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED)
+                .with_denylist(&[overlay::LABEL])
+                .build(),
+        )
         .manage(clipboard::Watching(AtomicBool::new(false)))
         .manage(recipe::LastKnown::default())
         .manage(overlay::Shown::default())

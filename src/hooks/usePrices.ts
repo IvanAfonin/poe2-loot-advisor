@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorText, fetchLeagues, fetchPrices, isDesktop } from "@/lib/backend";
 import { type League, PriceBook, type Prices } from "@/lib/prices";
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+/** poe.ninja's PoE2 prices change about once an hour, so asking more often brings nothing new. */
+const FRESH = 60 * MINUTE;
+const RETRY = 10 * MINUTE;
 
-/** Loads prices for the league and refreshes them every hour while the app is open. */
+/** Loads prices for the league, and again as soon as they are an hour old. */
 export function usePrices(league: string) {
   const [prices, setPrices] = useState<Prices | null>(null);
   const [leagues, setLeagues] = useState<League[]>([]);
@@ -37,9 +40,12 @@ export function usePrices(league: string) {
   }, [league, attempt]);
 
   useEffect(() => {
-    const timer = setInterval(refresh, HOUR);
-    return () => clearInterval(timer);
-  }, [refresh]);
+    if (loading) return;
+    // Prices that are still old after loading mean that poe.ninja didn't answer.
+    const left = prices ? prices.fetchedAt * 1000 + FRESH - Date.now() : 0;
+    const timer = setTimeout(refresh, left > 0 ? left + 5000 : RETRY);
+    return () => clearTimeout(timer);
+  }, [loading, prices, attempt, refresh]);
 
   const book = useMemo(() => prices && new PriceBook(prices), [prices]);
   return { book, leagues, loading, error, refresh };

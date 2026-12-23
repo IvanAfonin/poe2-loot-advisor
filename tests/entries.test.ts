@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { addItems, type SavedItem, toEntry } from "@/lib/entries";
-import { formatExalted, parseExalted, priceChange } from "@/lib/prices";
+import { addItems, type SavedItem, sellNow, sessionTotals, toEntry } from "@/lib/entries";
+import { formatExalted, parseExalted, type Price, PriceBook, priceChange } from "@/lib/prices";
 import * as items from "./items";
 
 const rules = { tradeAt: 5, sellAnywayAt: 300 };
@@ -23,6 +23,58 @@ describe("the sell list", () => {
     expect(next[0]).toMatchObject({ id: "b", price: 7, hidden: false });
     expect(next[1].id).not.toBe("c");
     expect(next[1].soldAt).toBeUndefined();
+  });
+});
+
+describe("the live screen", () => {
+  const book = new PriceBook({
+    league: "Test", fetchedAt: 0, exaltedPerDivine: 300, chaosPerDivine: 26, missing: [],
+    prices: [{ name: "Divine Orb", divine: 1, category: "Currency", unique: false, baseType: null, variant: null, corrupted: false, listings: null }],
+  });
+  const entry = (more: Partial<SavedItem>) => toEntry(saved(items.divines, more), [], book, rules)!;
+
+  test("suggests selling what moved most", () => {
+    const up = entry({ id: "up", first: { exalted: 600, rate: 300 } });
+    const down = entry({ id: "down", first: { exalted: 990, rate: 300 } });
+    expect(sellNow([down, up], 300)).toMatchObject({ entry: { id: "up" }, change: 0.5 });
+    expect(sellNow([down], 300)?.change).toBeLessThan(0);
+    expect(sellNow([entry({ first: { exalted: 900, rate: 300 } })], 300)).toBeNull();
+    expect(sellNow([], undefined)).toBeNull();
+  });
+
+  test("counts only what happened in this session", () => {
+    const list = [entry({ copiedAt: 5 }), entry({ copiedAt: 20 }), entry({ copiedAt: 5, soldAt: 30, soldFor: 40 })];
+    expect(sessionTotals(list, 10)).toEqual({ found: 900, items: 1, sold: 40 });
+  });
+});
+
+describe("weekly changes", () => {
+  const price = (name: string, divine: number, change: number, traded = 1000): Price => ({
+    name, divine, trend: [0, change], traded, category: "Currency", unique: false, baseType: null, variant: null, corrupted: false, listings: null,
+  });
+  const book = new PriceBook({
+    league: "Test", fetchedAt: 0, exaltedPerDivine: 300, chaosPerDivine: 26, missing: [],
+    prices: [price("Divine Orb", 1, -19), price("Exalted Orb", 0.0033, -20), price("Chaos Orb", 0.04, 20), price("Mirror of Kalandra", 2000, 100), price("Rare Thing", 5, 900, 3)],
+  });
+  const change = (name: string) => book.change(book.listing(name)!);
+
+  test("use the currency that the price is shown in", () => {
+    expect(change("Divine Orb")).toBeCloseTo(25);
+    expect(change("Chaos Orb")).toBeCloseTo(50);
+    expect(change("Mirror of Kalandra")).toBe(100);
+  });
+
+  test("line up days when some are missing", () => {
+    expect(book.trend({ ...book.listing("Chaos Orb")!, trend: [20] })).toHaveLength(1);
+    expect(book.trend({ ...book.listing("Chaos Orb")!, trend: [] })).toEqual([]);
+  });
+
+  test("the most valuable drops leave out what nobody buys", () => {
+    expect(book.mostValuable(false, 2).map(({ name }) => name)).toEqual(["Mirror of Kalandra", "Divine Orb"]);
+  });
+
+  test("leave out items that hardly trade", () => {
+    expect(book.movers(2).map(({ name }) => name)).toEqual(["Mirror of Kalandra", "Chaos Orb"]);
   });
 });
 

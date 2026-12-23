@@ -2,7 +2,7 @@ import type { Build } from "@/lib/builds";
 import { evaluate, type Evaluation, type Rules } from "@/lib/evaluate";
 import { parseItem } from "@/lib/item/parse";
 import type { Item } from "@/lib/item/types";
-import { formatExalted, type PriceBook, type Snapshot } from "@/lib/prices";
+import { formatExalted, type PriceBook, priceChange, type Snapshot } from "@/lib/prices";
 
 const MAX_ITEMS = 300;
 
@@ -10,6 +10,8 @@ const MAX_ITEMS = 300;
 export interface SavedItem {
   id: string;
   raw: string;
+  /** Unix milliseconds. */
+  copiedAt?: number;
   /** What it was worth when it was copied. */
   first?: Snapshot;
   /** Set when the player puts it on the sell list or takes it off. Otherwise the advice decides. */
@@ -46,13 +48,38 @@ export function toEntry(saved: SavedItem, builds: Build[], book: PriceBook | nul
  */
 export function addItems(old: SavedItem[], texts: string[]): SavedItem[] {
   const unsold = new Map(old.filter((item) => !item.soldAt).map((item) => [item.raw, item]));
-  const added = texts.map((raw) => ({ ...(unsold.get(raw) ?? { id: crypto.randomUUID(), raw }), hidden: false }));
+  const added = texts.map((raw) => ({ ...(unsold.get(raw) ?? { id: crypto.randomUUID(), raw }), copiedAt: Date.now(), hidden: false }));
   const moved = new Set(added.map((item) => item.id));
   return [...added, ...old.filter((item) => !moved.has(item.id))].slice(0, MAX_ITEMS);
 }
 
 /** What to ask for an item: the player's own price, or the lowest listed value. */
 export const askingPrice = ({ saved, result }: Entry): number | null => saved.price ?? result.value?.low ?? null;
+
+export function changeOf({ saved: { first }, result: { value } }: Entry, rate?: number): number | null {
+  return first && value && rate ? priceChange(first, { exalted: value.low, rate }) : null;
+}
+
+/** The item to sell first: the one that rose most, or else the one that is dropping fastest. */
+export function sellNow(selling: Entry[], rate?: number): { entry: Entry; change: number } | null {
+  const moved = selling.flatMap((entry) => {
+    const change = changeOf(entry, rate);
+    return change === null ? [] : [{ entry, change }];
+  });
+  if (moved.length === 0) return null;
+  const best = moved.reduce((a, b) => (b.change > a.change ? b : a));
+  return best.change > 0 ? best : moved.reduce((a, b) => (b.change < a.change ? b : a));
+}
+
+/** What was copied and sold since the session started, in Exalted Orbs. */
+export function sessionTotals(entries: Entry[], start: number): { found: number; items: number; sold: number } {
+  const found = entries.filter(({ saved }) => (saved.copiedAt ?? 0) >= start);
+  return {
+    found: found.reduce((sum, entry) => sum + (entry.saved.soldFor ?? askingPrice(entry) ?? 0), 0),
+    items: found.length,
+    sold: entries.reduce((sum, { saved }) => sum + ((saved.soldAt ?? 0) >= start ? (saved.soldFor ?? 0) : 0), 0),
+  };
+}
 
 export function formatValue(value: Evaluation["value"], rate?: number): string | null {
   if (!value) return null;

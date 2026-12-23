@@ -66,6 +66,12 @@ pub struct Price {
     /// Too few trades or listings to trust the price.
     #[serde(default)]
     pub thin: bool,
+    /// Change since a week ago in percent, for each of the last 7 days. The newest comes last.
+    #[serde(default)]
+    pub trend: Vec<f64>,
+    /// How much was traded, in Divine Orbs. Unknown for uniques.
+    #[serde(default)]
+    pub traded: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,6 +129,16 @@ struct Line {
     variant: Option<String>,
     corrupted: Option<bool>,
     listing_count: Option<u64>,
+    /// Called `sparkLine` for uniques.
+    #[serde(alias = "sparkLine")]
+    sparkline: Option<Sparkline>,
+}
+
+#[derive(Deserialize)]
+struct Sparkline {
+    /// Empty for days without trades.
+    #[serde(default)]
+    data: Vec<Option<f64>>,
 }
 
 /// (exalted per divine, chaos per divine, divine per primary unit)
@@ -177,6 +193,10 @@ fn to_prices(overview: Overview, category: &str, unique: bool, divine_rate: f64)
                 corrupted: line.corrupted.unwrap_or(false),
                 listings: line.listing_count,
                 thin,
+                trend: line
+                    .sparkline
+                    .map_or_else(Vec::new, |line| line.data.into_iter().flatten().collect()),
+                traded: line.volume_primary_value.map(|volume| volume * divine_rate),
             })
         })
         .collect()
@@ -331,7 +351,7 @@ mod tests {
         let data = parse(
             r#"{"core":{"primary":"divine","secondary":"chaos","rates":{"exalted":300.2,"chaos":25.9},"items":[]},
                 "items":[{"id":"alch","name":"Orb of Alchemy"}],
-                "lines":[{"id":"alch","primaryValue":0.004,"volumePrimaryValue":472},{"id":"unknown","primaryValue":1}]}"#,
+                "lines":[{"id":"alch","primaryValue":0.004,"volumePrimaryValue":472,"sparkline":{"totalChange":-28.3,"data":[null,-28.3]}},{"id":"unknown","primaryValue":1}]}"#,
         );
         let (exalted, chaos, divine) = rates(&data.core).unwrap();
         assert_eq!((exalted, chaos, divine), (300.2, 25.9, 1.0));
@@ -340,6 +360,8 @@ mod tests {
         assert_eq!(prices[0].name, "Orb of Alchemy");
         assert_eq!(prices[0].divine, 0.004);
         assert!(!prices[0].thin);
+        assert_eq!(prices[0].trend, [-28.3]);
+        assert_eq!(prices[0].traded, Some(472.0));
     }
 
     #[test]

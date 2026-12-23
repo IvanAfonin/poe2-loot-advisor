@@ -1,12 +1,12 @@
 import { TrendingDown, TrendingUp } from "lucide-react";
-import type { Entry } from "@/lib/entries";
-import { formatExalted, priceChange } from "@/lib/prices";
+import { changeOf, type Entry } from "@/lib/entries";
+import { formatExalted } from "@/lib/prices";
 import { cn } from "@/lib/utils";
 
 /** How the price moved since the item was copied. Shows nothing when it hardly did. */
 export function PriceChange({ entry, rate, short = false }: { entry: Entry; rate?: number; short?: boolean }) {
-  const { saved: { first }, result: { value } } = entry;
-  const change = first && value && rate ? priceChange(first, { exalted: value.low, rate }) : null;
+  const { first } = entry.saved;
+  const change = changeOf(entry, rate);
   if (change === null) return null;
   const up = change > 0;
   const Icon = up ? TrendingUp : TrendingDown;

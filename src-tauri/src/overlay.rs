@@ -15,7 +15,7 @@ use tauri::{
 
 use crate::error::Result;
 
-const LABEL: &str = "overlay";
+pub const LABEL: &str = "overlay";
 const WIDTH: f64 = 340.0;
 const HEIGHT: f64 = 140.0;
 /// Distance from the mouse pointer, so the item's own tooltip stays readable.

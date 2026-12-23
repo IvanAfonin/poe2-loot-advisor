@@ -27,6 +27,12 @@ The Build workflow on GitHub also makes a Windows installer for every push to `m
 - **Rare and magic gear** has no public price list. The app scores its modifiers from 0 to 100 instead. The score is an estimate, so check the trade site before you sell. "Find similar on the trade site" opens it with the item's best modifiers filled in. The weights are in [`src/lib/item/stats.ts`](src/lib/item/stats.ts).
 - **Builds** are listed in [`src/data/builds.json`](src/data/builds.json), with the guide each one is based on. Ladder shares there are a snapshot, so update them as the meta moves. You can add your own builds in the app: paste a guide, and it picks out the gear, stats and uniques that the text names.
 
+## Live screen
+
+The Live screen is for a second monitor. It shows the last item you copied, what to sell now, exchange rates with their 7-day trend, the most valuable drops, and what you found and sold this session. It also tells you when to reload the filter in the game. "Choose blocks" switches blocks on and off, including a shopping list with your builds' uniques. Text grows with the window. The window opens again where you left it.
+
+Prices load again as soon as they are an hour old, because poe.ninja updates PoE2 prices about once an hour.
+
 ## Selling
 
 Items that say Trade go on the sell list, with a total. You can add other items, type your own price, and mark items as sold. When a price has moved by 5% or more since you copied the item, the app shows by how much. Items worth a Divine Orb or more are compared in Divine Orbs, so a change in the exchange rate doesn't count as a price change.

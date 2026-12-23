@@ -1,6 +1,6 @@
-import { Coins, Filter, Hammer, type LucideIcon, Package, RefreshCw, Settings as SettingsIcon } from "lucide-react";
+import { Coins, Filter, Hammer, type LucideIcon, MonitorPlay, Package, RefreshCw, Settings as SettingsIcon } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,6 +10,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { BuildsPage } from "@/features/BuildsPage";
 import { FilterPage } from "@/features/FilterPage";
 import { ItemsPage } from "@/features/ItemsPage";
+import { LivePage } from "@/features/LivePage";
 import { SellPage } from "@/features/SellPage";
 import { SettingsPage } from "@/features/SettingsPage";
 import { useGameFilter } from "@/hooks/useGameFilter";
@@ -24,6 +25,7 @@ import { parseItem, splitItems } from "@/lib/item/parse";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings";
 
 const SCREENS: { id: string; label: string; icon: LucideIcon }[] = [
+  { id: "live", label: "Live", icon: MonitorPlay },
   { id: "items", label: "Items", icon: Package },
   { id: "sell", label: "Sell list", icon: Coins },
   { id: "builds", label: "Builds", icon: Hammer },
@@ -34,6 +36,8 @@ const SCREENS: { id: string; label: string; icon: LucideIcon }[] = [
 export default function App() {
   const [settings, setSettings] = useStored<Settings>("settings", DEFAULT_SETTINGS);
   const [saved, setSaved] = useStored<SavedItem[]>("items", []);
+  const [sessionStart, setSessionStart] = useState(Date.now);
+  const [screen, setScreen] = useStored("screen", "live");
   const { recipe, loaded, change: changeRecipe } = useRecipe();
   const { book, leagues, loading, error, refresh } = usePrices(settings.league);
 
@@ -90,7 +94,7 @@ export default function App() {
   const leagueNames = [...new Set([settings.league, ...leagues.map((league) => league.id)])];
 
   return (
-    <Tabs defaultValue="items" orientation="vertical" className="flex h-dvh gap-0 overflow-hidden">
+    <Tabs value={screen} onValueChange={setScreen} orientation="vertical" className="flex h-dvh gap-0 overflow-hidden">
       <h1 className="sr-only">PoE2 Loot Advisor</h1>
       <Navigation />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -113,6 +117,20 @@ export default function App() {
           </div>
         </header>
         <main className="min-h-0 flex-1">
+          <TabsContent value="live" className="h-full">
+            <LivePage
+              entries={entries}
+              book={book}
+              gameFilter={gameFilter}
+              filterName={recipe.name}
+              builds={builds}
+              settings={settings}
+              onSettings={change}
+              sessionStart={sessionStart}
+              onRestartSession={() => setSessionStart(Date.now())}
+              onOpen={setScreen}
+            />
+          </TabsContent>
           <TabsContent value="items" className="h-full">
             <ItemsPage
               entries={entries.filter(({ saved: { hidden, soldAt } }) => !hidden && !soldAt)}
