@@ -27,6 +27,10 @@ The Build workflow on GitHub also makes a Windows installer for every push to `m
 - **Rare and magic gear** has no public price list. The app scores its modifiers from 0 to 100 instead. The score is an estimate, so check the trade site before you sell. "Find similar on the trade site" opens it with the item's best modifiers filled in. The weights are in [`src/lib/item/stats.ts`](src/lib/item/stats.ts).
 - **Builds** are listed in [`src/data/builds.json`](src/data/builds.json), with the guide each one is based on. Ladder shares there are a snapshot, so update them as the meta moves. You can add your own builds in the app: paste a guide, and it picks out the gear, stats and uniques that the text names.
 
+## Selling
+
+Items that say Trade go on the sell list, with a total. You can add other items, type your own price, and mark items as sold. When a price has moved by 5% or more since you copied the item, the app shows by how much. Items worth a Divine Orb or more are compared in Divine Orbs, so a change in the exchange rate doesn't count as a price change.
+
 ## The loot filter
 
 Pick a stage (levelling, early maps or endgame) and your builds, choose Show, Valuable or Hide for each resource, and add rules for single items. The preview shows how sample drops will look. The app puts these rules in front of an unmodified copy of NeverSink's filter, which handles everything else. "Valuable" never hides an item without a reliable price.
@@ -41,6 +45,7 @@ With "Save every change" on, the app rewrites the filter file as you edit. The g
 
 - The app can't read your stash. Grinding Gear Games [isn't accepting new API apps](https://www.pathofexile.com/developer/docs), and its stash endpoints cover PoE1 only.
 - It reads the clipboard once each time you press Ctrl+C while Path of Exile 2 is the active window, to follow [GGG's rule](https://www.pathofexile.com/developer/docs) of one read per key press. It never reads it at startup, in other programs, or when "Read copied items" is off. Text that isn't an item is dropped.
+- After Ctrl+C, the advice appears in a small window on top of the game for a few seconds. GGG's rules allow overlays. This one is an ordinary window that clicks pass through, and it can't show over exclusive fullscreen. You can turn it off in Settings.
 - It never sends keys to the game or changes its install files.
 - Reading copied items works on Windows only. If the game runs as administrator, the app must too. Elsewhere, use "Paste items".
 - It doesn't call the trade site's API, because GGG doesn't allow that. It opens the site in your browser with the search in the link.

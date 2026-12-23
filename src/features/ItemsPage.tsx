@@ -1,4 +1,4 @@
-import { ClipboardPaste, ExternalLink, X } from "lucide-react";
+import { Check, ClipboardPaste, ExternalLink, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -7,19 +7,13 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
+import { PriceChange } from "@/features/PriceChange";
 import { RARITY_TEXT, VERDICT_ORDER, VERDICTS } from "@/features/verdicts";
 import { canWatch, openLink } from "@/lib/backend";
-import type { Evaluation, Verdict } from "@/lib/evaluate";
-import type { Item } from "@/lib/item/types";
-import { formatExalted } from "@/lib/prices";
+import type { Verdict } from "@/lib/evaluate";
+import { type Entry, formatValue, type SavedItem } from "@/lib/entries";
 import { tradeSearch } from "@/lib/trade";
 import { cn } from "@/lib/utils";
-
-export interface Entry {
-  id: string;
-  item: Item;
-  result: Evaluation;
-}
 
 interface Props {
   entries: Entry[];
@@ -29,16 +23,10 @@ interface Props {
   onAdd: (text: string) => number;
   onRemove: (id: string) => void;
   onClear: () => void;
+  onChange: (id: string, change: Partial<SavedItem>) => void;
 }
 
-function formatValue(value: Evaluation["value"], rate?: number): string | null {
-  if (!value) return null;
-  const low = formatExalted(value.low, rate);
-  const high = formatExalted(value.high, rate);
-  return low === high ? low : `${low} – ${high}`;
-}
-
-export function ItemsPage({ entries, league, watching, exaltedPerDivine, onAdd, onRemove, onClear }: Props) {
+export function ItemsPage({ entries, league, watching, exaltedPerDivine, onAdd, onRemove, onClear, onChange }: Props) {
   const [filter, setFilter] = useState<Verdict | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -113,7 +101,7 @@ export function ItemsPage({ entries, league, watching, exaltedPerDivine, onAdd, 
         </div>
       </section>
       {selected && (
-        <ItemDetail key={selected.id} entry={selected} league={league} rate={exaltedPerDivine} onRemove={() => onRemove(selected.id)} />
+        <ItemDetail key={selected.id} entry={selected} league={league} rate={exaltedPerDivine} onRemove={() => onRemove(selected.id)} onChange={(change) => onChange(selected.id, change)} />
       )}
     </div>
   );
@@ -154,7 +142,7 @@ function ItemRow({ entry, selected, rate, onSelect }: { entry: Entry; selected: 
   );
 }
 
-function ItemDetail({ entry, league, rate, onRemove }: { entry: Entry; league: string; rate?: number; onRemove: () => void }) {
+function ItemDetail({ entry, league, rate, onRemove, onChange }: { entry: Entry; league: string; rate?: number; onRemove: () => void; onChange: (change: Partial<SavedItem>) => void }) {
   const { item, result } = entry;
   const verdict = VERDICTS[result.verdict];
   const facts = [
@@ -190,7 +178,7 @@ function ItemDetail({ entry, league, rate, onRemove }: { entry: Entry; league: s
             {value && (
               <div>
                 <dt className="text-sm text-muted-foreground">{item.stackSize > 1 ? `Value of ${item.stackSize}` : "Value"}</dt>
-                <dd className="font-medium tabular-nums">{value}</dd>
+                <dd className="font-medium tabular-nums">{value} <PriceChange entry={entry} rate={rate} /></dd>
               </div>
             )}
             {result.score !== null && (
@@ -206,9 +194,14 @@ function ItemDetail({ entry, league, rate, onRemove }: { entry: Entry; league: s
             </p>
           )}
           <div className="space-y-1.5">
+            <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => openLink(search.url)}>
               {search.looksFor.length > 0 ? "Find similar on the trade site" : "Find it on the trade site"} <ExternalLink />
             </Button>
+            <Button size="sm" variant="outline" aria-pressed={entry.selling} onClick={() => onChange({ selling: !entry.selling })}>
+              {entry.selling ? <><Check /> On the sell list</> : <><Plus /> Add to sell list</>}
+            </Button>
+            </div>
             {search.looksFor.length > 0 && (
               <p className="text-sm text-muted-foreground">Looks for {item.itemClass.toLowerCase()} with {search.looksFor.join(", ")}, or a little less.</p>
             )}

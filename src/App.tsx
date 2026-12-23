@@ -1,4 +1,4 @@
-import { Filter, Hammer, type LucideIcon, Package, RefreshCw, Settings as SettingsIcon } from "lucide-react";
+import { Coins, Filter, Hammer, type LucideIcon, Package, RefreshCw, Settings as SettingsIcon } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { useCallback, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,31 +9,27 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { BuildsPage } from "@/features/BuildsPage";
 import { FilterPage } from "@/features/FilterPage";
-import { type Entry, ItemsPage } from "@/features/ItemsPage";
+import { ItemsPage } from "@/features/ItemsPage";
+import { SellPage } from "@/features/SellPage";
 import { SettingsPage } from "@/features/SettingsPage";
 import { useGameFilter } from "@/hooks/useGameFilter";
 import { usePrices } from "@/hooks/usePrices";
 import { useRecipe } from "@/hooks/useRecipe";
 import { useStored } from "@/hooks/useStored";
-import { canWatch, isDesktop, onItemCopied, setWatching } from "@/lib/backend";
+import { canWatch, isDesktop, onItemCopied, setWatching, showOverlay } from "@/lib/backend";
 import { BUILDS, fromOwn } from "@/lib/builds";
+import { addItems, formatValue, type SavedItem, toEntry } from "@/lib/entries";
 import { evaluate } from "@/lib/evaluate";
 import { parseItem, splitItems } from "@/lib/item/parse";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings";
 
-const MAX_ITEMS = 300;
-
 const SCREENS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "items", label: "Items", icon: Package },
+  { id: "sell", label: "Sell list", icon: Coins },
   { id: "builds", label: "Builds", icon: Hammer },
   { id: "filter", label: "Loot filter", icon: Filter },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
-
-interface SavedItem {
-  id: string;
-  raw: string;
-}
 
 export default function App() {
   const [settings, setSettings] = useStored<Settings>("settings", DEFAULT_SETTINGS);
@@ -46,32 +42,50 @@ export default function App() {
   const add = useCallback(
     (text: string) => {
       const texts = splitItems(text).filter((raw) => parseItem(raw) !== null);
-      // Copying the same item again moves it to the top instead of adding it twice.
       const fresh = [...new Set(texts)].reverse();
-      if (fresh.length > 0) {
-        setSaved((old) =>
-          [...fresh.map((raw) => ({ id: crypto.randomUUID(), raw })), ...old.filter(({ raw }) => !fresh.includes(raw))].slice(0, MAX_ITEMS),
-        );
-      }
+      if (fresh.length > 0) setSaved((old) => addItems(old, fresh));
       return texts.length;
     },
     [setSaved],
   );
+  const changeItem = useCallback(
+    (id: string, next: Partial<SavedItem>) => setSaved((old) => old.map((saved) => (saved.id === id ? { ...saved, ...next } : saved))),
+    [setSaved],
+  );
+  const removeItem = useCallback((id: string) => setSaved((old) => old.filter((saved) => saved.id !== id)), [setSaved]);
 
-  useEffect(() => onItemCopied(add), [add]);
   useEffect(() => setWatching(settings.watching), [settings.watching]);
 
   const builds = useMemo(() => [...recipe.ownBuilds.map(fromOwn), ...BUILDS].filter((build) => recipe.builds.includes(build.id)), [recipe.builds, recipe.ownBuilds]);
   const gameFilter = useGameFilter({ recipe, builds, prices: book, ready: loaded && !loading });
   const rate = book?.source.exaltedPerDivine;
-  const entries = useMemo<Entry[]>(() => {
-    // Without prices the divine rate is unknown, but then nothing has a price to compare either.
-    const rules = { tradeAt: settings.tradeAt, sellAnywayAt: settings.sellAnywayAt * (rate ?? Infinity) };
-    return saved.flatMap(({ id, raw }) => {
-      const item = parseItem(raw);
-      return item ? [{ id, item, result: evaluate(item, builds, book, rules) }] : [];
-    });
-  }, [saved, builds, book, rate, settings.tradeAt, settings.sellAnywayAt]);
+  // Without prices the divine rate is unknown, but then nothing has a price to compare either.
+  const rules = useMemo(
+    () => ({ tradeAt: settings.tradeAt, sellAnywayAt: settings.sellAnywayAt * (rate ?? Infinity) }),
+    [settings.tradeAt, settings.sellAnywayAt, rate],
+  );
+  const entries = useMemo(() => saved.flatMap((item) => toEntry(item, builds, book, rules) ?? []), [saved, builds, book, rules]);
+
+  useEffect(
+    () =>
+      onItemCopied((text) => {
+        add(text);
+        const item = settings.overlay ? parseItem(text) : null;
+        if (!item) return;
+        const { verdict, reason, value } = evaluate(item, builds, book, rules);
+        // The item is in the list either way, so a failure here is not worth a message.
+        showOverlay({ name: item.name, rarity: item.rarity, verdict, reason, value: formatValue(value, rate) }).catch(console.error);
+      }),
+    [add, builds, book, rules, rate, settings.overlay],
+  );
+
+  // Remember what an item was worth when it was copied, or once prices have loaded.
+  const unpriced = rate !== undefined && entries.some(({ saved: { first }, result }) => !first && result.value);
+  useEffect(() => {
+    if (!unpriced || rate === undefined) return;
+    const values = new Map(entries.flatMap(({ id, result }) => (result.value ? [[id, result.value.low] as const] : [])));
+    setSaved((old) => old.map((item) => (!item.first && values.has(item.id) ? { ...item, first: { exalted: values.get(item.id)!, rate } } : item)));
+  }, [unpriced, entries, rate, setSaved]);
 
   const leagueNames = [...new Set([settings.league, ...leagues.map((league) => league.id)])];
 
@@ -101,14 +115,22 @@ export default function App() {
         <main className="min-h-0 flex-1">
           <TabsContent value="items" className="h-full">
             <ItemsPage
-              entries={entries}
+              entries={entries.filter(({ saved: { hidden, soldAt } }) => !hidden && !soldAt)}
               league={settings.league}
               watching={canWatch && settings.watching}
               exaltedPerDivine={rate}
               onAdd={add}
-              onRemove={(id) => setSaved((old) => old.filter((entry) => entry.id !== id))}
-              onClear={() => setSaved([])}
+              onRemove={removeItem}
+              onChange={changeItem}
+              onClear={() => {
+                // Items on the sell list stay there.
+                const keep = new Set(entries.filter(({ selling, saved: { soldAt } }) => selling || soldAt).map(({ id }) => id));
+                setSaved((old) => old.flatMap((item) => (keep.has(item.id) ? [{ ...item, hidden: true, selling: !item.soldAt }] : [])));
+              }}
             />
+          </TabsContent>
+          <TabsContent value="sell" className="h-full">
+            <SellPage entries={entries} league={settings.league} rate={rate} onChange={changeItem} onRemove={removeItem} />
           </TabsContent>
           <TabsContent value="builds" className="h-full">
             <BuildsPage recipe={recipe} onChange={changeRecipe} />
