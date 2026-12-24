@@ -55,7 +55,7 @@ With "Save every change" on, the app rewrites the filter file as you edit. The g
 
 - The app can't read your stash. Grinding Gear Games [isn't accepting new API apps](https://www.pathofexile.com/developer/docs), and its stash endpoints cover PoE1 only.
 - It reads the clipboard once each time you press Ctrl+C while Path of Exile 2 is the active window, to follow [GGG's rule](https://www.pathofexile.com/developer/docs) of one read per key press. It never reads it at startup, in other programs, or when "Read copied items" is off. Text that isn't an item is dropped.
-- After Ctrl+C, the advice appears in a small window on top of the game for a few seconds. GGG's rules allow overlays. This one is an ordinary window that clicks pass through, and it can't show over exclusive fullscreen. You can turn it off in Settings.
+- After Ctrl+C, the advice appears in a small window on top of the game for a few seconds. GGG's rules allow overlays. This one is a plain Windows window without a browser in it, so that it costs the game as little as possible. The app draws its own window without the graphics card for the same reason. Clicks pass through the advice, and it can't show over exclusive fullscreen. You can turn it off in Settings.
 - It never sends keys to the game or changes its install files.
 - Reading copied items works on Windows only. If the game runs as administrator, the app must too. Elsewhere, use "Paste items".
 - It doesn't call the trade site's API, because GGG doesn't allow that. It opens the site in your browser with the search in the link.

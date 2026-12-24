@@ -503,7 +503,7 @@ pub fn watch(app: AppHandle) {
     thread::spawn(move || {
         let Ok(path) = file() else { return };
         loop {
-            thread::sleep(Duration::from_millis(300));
+            thread::sleep(Duration::from_secs(1));
             let state = app.state::<LastKnown>();
             let mut last = state.0.lock().expect("not poisoned");
             let Ok(text) = fs::read_to_string(&path) else {

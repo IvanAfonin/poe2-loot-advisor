@@ -172,7 +172,7 @@ pub fn watch(app: AppHandle) {
     thread::spawn(move || {
         let Ok(shared) = Shared::new() else { return };
         loop {
-            thread::sleep(Duration::from_millis(300));
+            thread::sleep(Duration::from_secs(1));
             if !shared.waiting().is_empty() {
                 let _ = app.emit("item-changes", ());
             }

@@ -10,7 +10,6 @@ mod recipe;
 
 use std::sync::atomic::AtomicBool;
 
-use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -21,26 +20,20 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED)
-                .with_denylist(&[overlay::LABEL])
                 .build(),
         )
         .manage(clipboard::Watching(AtomicBool::new(false)))
         .manage(recipe::LastKnown::default())
-        .manage(overlay::Shown::default())
         .manage(items::Taking::default())
         .setup(|app| {
-            overlay::create(app.handle())?;
             items::watch(app.handle().clone());
             recipe::watch(app.handle().clone());
             #[cfg(windows)]
-            clipboard::spawn(app.handle().clone());
-            Ok(())
-        })
-        .on_window_event(|window, event| {
-            // The hidden overlay would otherwise keep the app running.
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                window.app_handle().exit(0);
+            {
+                overlay::spawn();
+                clipboard::spawn(app.handle().clone());
             }
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             clipboard::set_watching,

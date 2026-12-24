@@ -14,6 +14,7 @@ import { LivePage } from "@/features/LivePage";
 import { SellPage } from "@/features/SellPage";
 import { SetupPage } from "@/features/SetupPage";
 import { SettingsPage } from "@/features/SettingsPage";
+import { VERDICTS } from "@/features/verdicts";
 import { useGameFilter } from "@/hooks/useGameFilter";
 import { usePrices } from "@/hooks/usePrices";
 import { useSharedItems } from "@/hooks/useSharedItems";
@@ -80,7 +81,7 @@ export default function App() {
         if (!item) return;
         const { verdict, reason, value } = evaluate(item, builds, book, rules);
         // The item is in the list either way, so a failure here is not worth a message.
-        showOverlay({ name: item.name, rarity: item.rarity, verdict, reason, value: formatValue(value, rate) }).catch(console.error);
+        showOverlay({ verdict, label: VERDICTS[verdict].label, name: item.name, rarity: item.rarity, reason, value: formatValue(value, rate) }).catch(console.error);
       }),
     [add, builds, book, rules, rate, settings.overlay],
   );

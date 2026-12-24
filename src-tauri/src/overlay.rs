@@ -1,50 +1,35 @@
 //! The small advice window on top of the game.
 //!
-//! It is an ordinary window of this app that other windows can't cover. Clicks go through it and
-//! it never takes the focus, so it doesn't get in the way of the game or interact with it.
+//! It is a plain Windows window without a browser in it, so it needs no graphics card time while
+//! the game runs. Clicks go through it and it never takes the focus, so it doesn't get in the way
+//! of the game or interact with it.
 
-use std::{
-    sync::atomic::{AtomicU64, Ordering},
-    thread,
-    time::Duration,
-};
-
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-};
+use serde::Deserialize;
 
 use crate::error::Result;
 
-pub const LABEL: &str = "overlay";
-const WIDTH: f64 = 340.0;
-const HEIGHT: f64 = 140.0;
-/// Distance from the mouse pointer, so the item's own tooltip stays readable.
-const GAP: f64 = 24.0;
-const VISIBLE_FOR: Duration = Duration::from_secs(6);
+#[cfg(windows)]
+mod window;
 
-/// Counts the times the overlay was shown, so an old timer can't hide newer advice.
-#[derive(Default)]
-pub struct Shown(AtomicU64);
+#[cfg(windows)]
+pub use window::spawn;
 
-pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title("PoE2 Loot Advisor overlay")
-        .inner_size(WIDTH, HEIGHT)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .resizable(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focused(false)
-        .focusable(false)
-        .visible(false)
-        .build()?;
-    Ok(())
+/// What the overlay shows. The UI works it out.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Deserialize)]
+pub struct Advice {
+    pub verdict: String,
+    /// The verdict as the player reads it.
+    pub label: String,
+    pub name: String,
+    pub rarity: String,
+    pub value: Option<String>,
+    pub reason: String,
 }
 
 /// Where the overlay goes on one axis: after the pointer, or before it when there is no room.
-fn place(pointer: f64, size: f64, gap: f64, start: f64, end: f64) -> f64 {
+#[cfg(any(windows, test))]
+fn place(pointer: i32, size: i32, gap: i32, start: i32, end: i32) -> i32 {
     let after = pointer + gap;
     let position = if after + size <= end {
         after
@@ -54,50 +39,13 @@ fn place(pointer: f64, size: f64, gap: f64, start: f64, end: f64) -> f64 {
     position.clamp(start, (end - size).max(start))
 }
 
-fn move_to_pointer(window: &WebviewWindow) -> tauri::Result<()> {
-    let pointer = window.cursor_position()?;
-    let Some(monitor) = window.monitor_from_point(pointer.x, pointer.y)? else {
-        return Ok(());
-    };
-    let scale = monitor.scale_factor();
-    let (start, size) = (monitor.position(), monitor.size());
-    let (left, top) = (f64::from(start.x), f64::from(start.y));
-    let x = place(
-        pointer.x,
-        WIDTH * scale,
-        GAP * scale,
-        left,
-        left + f64::from(size.width),
-    );
-    let y = place(
-        pointer.y,
-        HEIGHT * scale,
-        GAP * scale,
-        top,
-        top + f64::from(size.height),
-    );
-    window.set_position(PhysicalPosition::new(x, y))
-}
-
 /// Shows advice next to the mouse pointer for a few seconds.
 #[tauri::command]
-pub async fn show_overlay(app: AppHandle, advice: serde_json::Value) -> Result<()> {
-    let Some(window) = app.get_webview_window(LABEL) else {
-        return Ok(());
-    };
-    app.emit_to(LABEL, "advice", advice)?;
-    move_to_pointer(&window)?;
-    window.show()?;
-    // On Linux this needs a window that has been shown.
-    window.set_ignore_cursor_events(true)?;
-
-    let count = app.state::<Shown>().0.fetch_add(1, Ordering::Relaxed) + 1;
-    thread::spawn(move || {
-        thread::sleep(VISIBLE_FOR);
-        if app.state::<Shown>().0.load(Ordering::Relaxed) == count {
-            let _ = window.hide();
-        }
-    });
+pub fn show_overlay(advice: Advice) -> Result<()> {
+    #[cfg(windows)]
+    window::show(advice);
+    #[cfg(not(windows))]
+    drop(advice);
     Ok(())
 }
 
@@ -107,11 +55,11 @@ mod tests {
 
     #[test]
     fn stays_on_the_screen_and_off_the_pointer() {
-        assert_eq!(place(100.0, 300.0, 20.0, 0.0, 1000.0), 120.0);
-        assert_eq!(place(900.0, 300.0, 20.0, 0.0, 1000.0), 580.0);
+        assert_eq!(place(100, 300, 20, 0, 1000), 120);
+        assert_eq!(place(900, 300, 20, 0, 1000), 580);
         // A second screen on the left has negative positions.
-        assert_eq!(place(-50.0, 300.0, 20.0, -1000.0, 0.0), -370.0);
+        assert_eq!(place(-50, 300, 20, -1000, 0), -370);
         // Too small for either side.
-        assert_eq!(place(100.0, 300.0, 20.0, 0.0, 310.0), 0.0);
+        assert_eq!(place(100, 300, 20, 0, 310), 0);
     }
 }
