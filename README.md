@@ -41,6 +41,8 @@ Prices load again as soon as they are an hour old, because poe.ninja updates PoE
 
 Items that say Trade go on the sell list, with a total. You can add other items, type your own price, and mark items as sold. When a price has moved by 5% or more since you copied the item, the app shows by how much. Items worth a Divine Orb or more are compared in Divine Orbs, so a change in the exchange rate doesn't count as a price change.
 
+Copying the same item again doesn't add it twice. For a stack such as Divine Orbs, the last copied size counts. Two identical items count as one, because the game's text for them is the same.
+
 ## The loot filter
 
 Pick a stage (levelling, early maps or endgame) and your builds, choose Show, Valuable or Hide for each resource, and add rules for single items. The preview shows how sample drops will look. The app puts these rules in front of an unmodified copy of NeverSink's filter, which handles everything else. "Valuable" never hides an item without a reliable price.

@@ -24,6 +24,21 @@ describe("the sell list", () => {
     expect(next[1].id).not.toBe("c");
     expect(next[1].soldAt).toBeUndefined();
   });
+
+  test("copying a stack again updates its size instead of adding a second one", () => {
+    const six = items.divines.replace("Stack Size: 3/", "Stack Size: 6/");
+    const old = [saved(items.divines, { price: 900, first: { exalted: 903, rate: 301 } }), saved(items.normalHelmet, { id: "b" })];
+    const next = addItems(old, [six]);
+    expect(next).toHaveLength(2);
+    expect(next[0]).toMatchObject({ id: "a", raw: six, price: 1800, first: { exalted: 1806, rate: 301 } });
+    expect(addItems([saved(items.divines, { soldAt: 1 })], [six])).toHaveLength(2);
+  });
+
+  test("a repeat copy counts once in the session", () => {
+    const list = addItems(addItems([], [items.divines]), [items.divines]);
+    const entries = list.map((item) => toEntry(item, [], null, rules)!);
+    expect(sessionTotals(entries, 0).items).toBe(1);
+  });
 });
 
 describe("the live screen", () => {
